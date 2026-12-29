@@ -56,9 +56,15 @@ Windows now has a local-only identity dialog with explicit creation of a
 user-scoped, signing-only, non-exportable CNG P-256 key. Its public SPKI
 fingerprint is interoperable with Go; it does not grant or authenticate any
 remote session. See [Windows identity ADR and verification](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-Windows-identity.md).
+Identity catalog V2 now preserves legacy device IDs and trust/revocation
+timestamps while tagging the public-key algorithm. Migration retains the
+original bytes in a backup marker, validates the new primary, and refuses
+rollback or ambiguous JSON. See [catalog V2 design and verification](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-catalog-v2.md).
 Build the separate development preview with
 `desktop/build-v0.4.0-dev.ps1` and run
-`desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged.
+`desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged. Use
+`-OutputName dist-v0.4.0-dev-v2` to create a separate V2 preview without
+overwriting an existing running development client.
 
 ## Roadmap
 

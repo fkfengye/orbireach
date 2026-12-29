@@ -20,7 +20,7 @@ if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $report -Pattern '^FAIL')){
 
 $env:ORBIREACH_TEST_PUBLIC_DER=$der
 $env:ORBIREACH_TEST_FINGERPRINT=((Get-Content -LiteralPath $report | Where-Object {$_ -match '^FINGERPRINT '}) -replace '^FINGERPRINT ','')
-go test -count=1 -v ./internal/domain -run 'TestP256PublicFingerprint|TestWindowsCNGFingerprintInterop'
+go test -count=1 -v ./internal/domain ./internal/adapters/persistence -run 'TestP256PublicFingerprint|TestWindowsCNGFingerprintInterop|TestWindowsCNGCatalogV2Interop'
 if($LASTEXITCODE -ne 0){throw 'fingerprint interop failed'}
 
 $uiExe=Join-Path $out 'IdentityDialogProbe.exe'

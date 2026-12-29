@@ -34,10 +34,16 @@ func OpenIdentityRegistry(store ports.IdentityStore, clock ports.Clock) (*Identi
 	if err != nil {
 		return nil, err
 	}
-	if err = state.Validate(); err != nil {
+	next, err := domain.MigrateIdentitySnapshot(state)
+	if err != nil {
 		return nil, err
 	}
-	return &IdentityRegistry{store: store, now: clock, state: state.Clone()}, nil
+	if state.Version != next.Version {
+		if err = store.Save(next.Clone()); err != nil {
+			return nil, fmt.Errorf("%w: migrate identity catalog: %v", ErrIdentityStoreUnavailable, err)
+		}
+	}
+	return &IdentityRegistry{store: store, now: clock, state: next}, nil
 }
 func (r *IdentityRegistry) replace(next domain.IdentitySnapshot) error {
 	if err := next.Validate(); err != nil {
@@ -70,17 +76,26 @@ func relationshipIndex(s domain.IdentitySnapshot, a, b string) int {
 	return -1
 }
 func (r *IdentityRegistry) RecordVerifiedDevice(key []byte, name string) (domain.DeviceIdentity, error) {
+	return r.RecordVerifiedDeviceForAlgorithm(domain.Ed25519PublicIdentityAlgorithm, key, name)
+}
+
+// RecordVerifiedDeviceForAlgorithm is an internal application boundary, not authentication.
+// Enrollment adapters must verify key possession before calling it.
+func (r *IdentityRegistry) RecordVerifiedDeviceForAlgorithm(algorithm string, key []byte, name string) (domain.DeviceIdentity, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.degraded {
 		return domain.DeviceIdentity{}, ErrIdentityStoreUnavailable
 	}
-	d, err := domain.NewDeviceIdentity(key, name, r.now())
+	d, err := domain.NewDeviceIdentityForAlgorithm(algorithm, key, name, r.now())
 	if err != nil {
 		return domain.DeviceIdentity{}, err
 	}
 	n := r.state.Clone()
 	if i := identityIndex(n, d.ID); i >= 0 {
+		if n.Identities[i].Algorithm != d.Algorithm || n.Identities[i].PublicKey != d.PublicKey {
+			return domain.DeviceIdentity{}, ErrConflict
+		}
 		d.CreatedAt = n.Identities[i].CreatedAt
 		if n.Identities[i] == d {
 			return d, nil

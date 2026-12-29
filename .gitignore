@@ -16,6 +16,9 @@ desktop/vendor/*
 *.msix
 *.apk
 *.ipa
+# Local identity catalog recovery files
+*.v1-backup
+.identity-*.tmp
 # Credentials and local settings
 *.pfx
 *.key

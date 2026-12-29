@@ -10,8 +10,8 @@ import (
 )
 
 // P256PublicFingerprint defines a candidate, algorithm-tagged public identity
-// format for platform keystores. It does not prove key possession, enroll a
-// device or migrate the existing v1 Ed25519 metadata catalog.
+// format for platform keystores. It validates public metadata only and does
+// not prove possession or grant authorization.
 const P256PublicIdentityAlgorithm = "ECDSA-P256-SPKI-v1"
 
 func P256PublicFingerprint(der []byte) (string, error) {

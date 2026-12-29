@@ -9,7 +9,9 @@ import (
 	"time"
 )
 
-const IdentityCatalogVersion = 1
+const LegacyIdentityCatalogVersion = 1
+const IdentityCatalogVersion = 2
+const Ed25519PublicIdentityAlgorithm = "Ed25519-Raw-v1"
 const MaxIdentities = 128
 const MaxRelationships = 1024
 
@@ -17,6 +19,7 @@ const MaxRelationships = 1024
 // Only a separately authenticated enrollment adapter may call the registry.
 type DeviceIdentity struct {
 	ID        string    `json:"id"`
+	Algorithm string    `json:"algorithm,omitempty"`
 	PublicKey string    `json:"publicKey"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -32,25 +35,51 @@ func validPublicKey(key []byte) bool {
 	}
 	return any != 0
 }
+
+// NewDeviceIdentity retains the earlier raw Ed25519 metadata constructor.
 func NewDeviceIdentity(publicKey []byte, name string, now time.Time) (DeviceIdentity, error) {
+	return NewDeviceIdentityForAlgorithm(Ed25519PublicIdentityAlgorithm, publicKey, name, now)
+}
+
+// NewDeviceIdentityForAlgorithm validates public metadata only. The caller
+// must independently verify possession and local approval before recording it.
+func NewDeviceIdentityForAlgorithm(algorithm string, publicKey []byte, name string, now time.Time) (DeviceIdentity, error) {
 	name = strings.TrimSpace(name)
-	if !validPublicKey(publicKey) || name == "" || len([]rune(name)) > 40 || now.IsZero() {
+	if name == "" || len([]rune(name)) > 40 || now.IsZero() {
 		return DeviceIdentity{}, ErrInvalid
 	}
-	digest := sha256.Sum256(publicKey)
-	return DeviceIdentity{ID: hex.EncodeToString(digest[:]), PublicKey: base64.RawURLEncoding.EncodeToString(publicKey), Name: name, CreatedAt: now.UTC()}, nil
+	var id string
+	switch algorithm {
+	case Ed25519PublicIdentityAlgorithm:
+		if !validPublicKey(publicKey) {
+			return DeviceIdentity{}, ErrInvalid
+		}
+		digest := sha256.Sum256(publicKey)
+		id = hex.EncodeToString(digest[:])
+	case P256PublicIdentityAlgorithm:
+		var err error
+		id, err = P256PublicFingerprint(publicKey)
+		if err != nil {
+			return DeviceIdentity{}, err
+		}
+	default:
+		return DeviceIdentity{}, ErrInvalid
+	}
+	return DeviceIdentity{ID: id, Algorithm: algorithm, PublicKey: base64.RawURLEncoding.EncodeToString(publicKey), Name: name, CreatedAt: now.UTC()}, nil
 }
+
 func (d DeviceIdentity) Validate() error {
 	key, e := base64.RawURLEncoding.DecodeString(d.PublicKey)
 	if e != nil {
 		return ErrInvalid
 	}
-	expected, e := NewDeviceIdentity(key, d.Name, d.CreatedAt)
+	expected, e := NewDeviceIdentityForAlgorithm(d.Algorithm, key, d.Name, d.CreatedAt)
 	if e != nil || d.ID != expected.ID || d.PublicKey != expected.PublicKey || d.Name != expected.Name {
 		return ErrInvalid
 	}
 	return nil
 }
+
 func validIdentityID(id string) bool {
 	if len(id) != 64 || strings.ToLower(id) != id {
 		return false
@@ -109,7 +138,7 @@ func EmptyIdentitySnapshot() IdentitySnapshot {
 	return IdentitySnapshot{Version: IdentityCatalogVersion, Identities: []DeviceIdentity{}, Relationships: []TrustRelationship{}}
 }
 func (s IdentitySnapshot) Validate() error {
-	if s.Version != IdentityCatalogVersion {
+	if s.Version != IdentityCatalogVersion && s.Version != LegacyIdentityCatalogVersion {
 		return fmt.Errorf("unsupported identity catalog version: %d", s.Version)
 	}
 	if len(s.Identities) > MaxIdentities || len(s.Relationships) > MaxRelationships {
@@ -117,6 +146,12 @@ func (s IdentitySnapshot) Validate() error {
 	}
 	ids := map[string]bool{}
 	for _, d := range s.Identities {
+		if s.Version == LegacyIdentityCatalogVersion {
+			if d.Algorithm != "" {
+				return fmt.Errorf("V1 catalog contains algorithm field: %w", ErrInvalid)
+			}
+			d.Algorithm = Ed25519PublicIdentityAlgorithm
+		}
 		if e := d.Validate(); e != nil || ids[d.ID] {
 			return fmt.Errorf("invalid or duplicate device identity: %w", ErrInvalid)
 		}
@@ -144,4 +179,24 @@ func (s IdentitySnapshot) Clone() IdentitySnapshot {
 		out.Relationships = append(out.Relationships, r)
 	}
 	return out
+}
+
+// MigrateIdentitySnapshot returns an independently owned V2 snapshot. V1
+// raw-key fingerprints and trust timestamps are retained exactly; no identity,
+// pairing or session grant is created by migration.
+func MigrateIdentitySnapshot(s IdentitySnapshot) (IdentitySnapshot, error) {
+	if err := s.Validate(); err != nil {
+		return IdentitySnapshot{}, err
+	}
+	out := s.Clone()
+	if out.Version == LegacyIdentityCatalogVersion {
+		out.Version = IdentityCatalogVersion
+		for i := range out.Identities {
+			out.Identities[i].Algorithm = Ed25519PublicIdentityAlgorithm
+		}
+	}
+	if err := out.Validate(); err != nil {
+		return IdentitySnapshot{}, err
+	}
+	return out, nil
 }
