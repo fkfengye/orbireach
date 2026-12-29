@@ -70,7 +70,9 @@ func (s *Service) Poll(token string) (Poll, error) {
 	}
 	out := Poll{Devices: []domain.Device{}, Sessions: []domain.Session{}, Events: []Event{}}
 	for _, p := range s.devices {
-		out.Devices = append(out.Devices, p.device)
+		if s.trust == nil || p == d || (s.bound(d) && s.bound(p)) {
+			out.Devices = append(out.Devices, p.device)
+		}
 	}
 	for _, ss := range s.sessions {
 		if ss.Participant(d.device.ID) {
@@ -92,6 +94,7 @@ func (s *Service) Logout(token string) error {
 	id := d.device.ID
 	delete(s.tokens, d.tokenHash)
 	delete(s.devices, id)
+	s.prunePairVotes()
 	for _, ss := range s.sessions {
 		if ss.State != domain.Closed && ss.Participant(id) {
 			s.close(ss, "logged out")

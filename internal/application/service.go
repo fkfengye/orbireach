@@ -39,9 +39,10 @@ type Poll struct {
 	Events   []Event          `json:"events"`
 }
 type record struct {
-	device    domain.Device
-	tokenHash [32]byte
-	events    []Event
+	device     domain.Device
+	identityID string
+	tokenHash  [32]byte
+	events     []Event
 }
 type Service struct {
 	mu          sync.Mutex
@@ -52,6 +53,7 @@ type Service struct {
 	negotiation map[string]string
 	now         ports.Clock
 	policy      domain.ViewPolicy
+	trust       *trustGate
 }
 
 func New(ownerSecret string, now func() time.Time) *Service {

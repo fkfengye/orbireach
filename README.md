@@ -45,9 +45,13 @@ See [desktop documentation](desktop/README.md) for the consent-based test workfl
 
 The Go session policy and HTTP/application boundary have been separated. A
 public device identity/trust catalog and persistence port are implemented and
-tested as an isolated foundation; they are not yet connected to the legacy
-temporary enrollment or session authorization. See
-[the P0 progress record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-progress.md).
+tested as an isolated foundation. The next internal trust-gated composition
+connects verified identity binding, mutual pairing and per-session consent in
+local application tests; a TLS 1.3 proof-of-possession experiment also passes.
+Neither path is exposed by the legacy HTTP preview. Production platform key
+custody, trusted enrollment, and native pairing approval remain pending. See
+[the P0 progress record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-progress.md)
+and [the P0-C trust-gate record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-trust-gate.md).
 Build the separate development preview with
 `desktop/build-v0.4.0-dev.ps1` and run
 `desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged.

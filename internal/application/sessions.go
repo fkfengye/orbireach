@@ -22,6 +22,9 @@ func (s *Service) Request(token, target string) (domain.Session, error) {
 	if e != nil {
 		return domain.Session{}, e
 	}
+	if !s.canView(viewer, host) {
+		return domain.Session{}, ErrUnauthorized
+	}
 	if s.busy(target) || s.busy(viewer.device.ID) {
 		return domain.Session{}, ErrConflict
 	}
