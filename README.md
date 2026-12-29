@@ -41,6 +41,17 @@ See [desktop documentation](desktop/README.md) for the consent-based test workfl
 | `web` | Earlier developer prototype |
 | `tests`, `desktop/tests` | Tests |
 
+## v0.4.0-dev refactoring milestone (feature branch)
+
+The Go session policy and HTTP/application boundary have been separated. A
+public device identity/trust catalog and persistence port are implemented and
+tested as an isolated foundation; they are not yet connected to the legacy
+temporary enrollment or session authorization. See
+[the P0 progress record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-progress.md).
+Build the separate development preview with
+`desktop/build-v0.4.0-dev.ps1` and run
+`desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.

@@ -3,6 +3,9 @@ import json, os, pathlib, secrets, socket, subprocess, time, urllib.error, urlli
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXE = ROOT / ("remote-hub.exe" if os.name == "nt" else "remote-hub")
+# Optional explicit build under test; the default legacy launcher remains unchanged.
+if os.environ.get("ORBIREACH_HUB_EXE"):
+    EXE = pathlib.Path(os.environ["ORBIREACH_HUB_EXE"]).resolve()
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]

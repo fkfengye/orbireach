@@ -9,10 +9,22 @@ import (
 	"sync"
 	"time"
 	"universalremote/internal/application"
+	"universalremote/internal/domain"
 )
 
+// HubService is the HTTP adapter's application boundary.
+type HubService interface {
+	Register(string, string, bool) (application.Credentials, error)
+	Poll(string) (application.Poll, error)
+	Request(string, string) (domain.Session, error)
+	Decide(string, string, bool) (domain.Session, error)
+	Signal(string, string, string, string) error
+	End(string, string) error
+	Logout(string) error
+}
+
 type API struct {
-	Service  *application.Service
+	Service  HubService
 	ICE      []map[string]any
 	mu       sync.Mutex
 	attempts map[string]attempt
@@ -22,7 +34,7 @@ type attempt struct {
 	until time.Time
 }
 
-func New(service *application.Service, ice []map[string]any) *API {
+func New(service HubService, ice []map[string]any) *API {
 	return &API{Service: service, ICE: ice, attempts: map[string]attempt{}}
 }
 func reply(w http.ResponseWriter, status int, data any) {
