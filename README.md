@@ -1,0 +1,54 @@
+# OrbiReach | 寰达
+
+**Beyond distance. Within reach.**
+
+An open-source initiative for cross-platform, consent-based remote access and device connectivity.
+
+> **Development preview v0.3.2.** Windows x64 native desktop application and local Go signaling service. The product is not yet production-ready. Existing application binaries still use the original RemoteLink name.
+
+## Current status
+
+- Native Windows UI, device group registration, device list and explicit session approval.
+- Read-only WebRTC media; automated tests verify synthetic video transport.
+- Local-only default listener. No unattended access, system input injection, or public internet deployment.
+- macOS, Android, iOS, persistent device identity, LAN/VPN/WAN connectivity and relay validation are roadmap work, not completed features.
+
+## Build on Windows x64
+
+Requirements: Go 1.23+, Python 3, .NET Framework 4.8 and WebView2 Runtime.
+Restore the pinned WebView2 SDK according to [desktop/vendor/README.md](desktop/vendor/README.md).
+
+```powershell
+go test ./...
+go vet ./...
+powershell -ExecutionPolicy Bypass -File .\desktop\build-v0.3.2.ps1
+```
+
+Run `desktop/dist-v0.3.2/RemoteLink.exe` or double-click `打开桌面客户端.cmd`. Keep all files in the distribution directory together.
+See [desktop documentation](desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.
+
+## Architecture
+
+| Directory | Purpose |
+| --- | --- |
+| `internal/domain` | Domain entities |
+| `internal/application` | Device registration and session authorization |
+| `internal/adapters/httpapi` | HTTP and signaling adapter |
+| `cmd/remote-hub` | Go service entry point |
+| `desktop/src` | Native Windows UI and application integration |
+| `desktop/media` | Isolated media adapter |
+| `desktop/assets` | App resources and DPI configuration |
+| `web` | Earlier developer prototype |
+| `tests`, `desktop/tests` | Tests |
+
+## Roadmap
+
+1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.
+2. Persistent device identity and authenticated sessions.
+3. Native mobile viewers, then platform-permitted sharing and control.
+4. Validated LAN/VPN/WAN networking and relay infrastructure.
+5. Platform releases and reproducible builds.
+
+## License
+
+License selection is pending maintainer approval. No public distribution license is granted by this placeholder. Third-party dependencies retain their own licenses.

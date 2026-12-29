@@ -1,0 +1,32 @@
+# Build output and locally restored dependencies
+.cache/
+.runtime/
+**/.runtime/
+desktop/dist/
+desktop/dist-*/
+desktop/revisions/
+desktop/vendor/*
+!desktop/vendor/README.md
+*.exe
+*.dll
+*.pdb
+*.nupkg
+*.zip
+*.msi
+*.msix
+*.apk
+*.ipa
+# Credentials and local settings
+*.pfx
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+*.local.json
+*.log
+__pycache__/
+.vs/
+.idea/
+.vscode/
+.DS_Store

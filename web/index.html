@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>远程联接 · Remote Hub</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div class="brand"><div class="mark">R<span>.</span></div><div><b>远程联接</b><small>REMOTE HUB / v0.1</small></div></div><div id="status" class="badge">未登记</div></header>
+<main><section class="hero"><p class="eyebrow">PRIVATE DEVICE WORKSPACE</p><h1>让设备，<span>近在眼前。</span></h1><p>安全登记你的设备，发起一次性屏幕协助。目标端必须明确同意并使用系统屏幕共享选择器。</p><div class="tags"><span>端到端 WebRTC 媒体</span><span>只读观看 · 本期</span><span>显式授权</span></div></section>
+<div id="error" role="alert" hidden></div>
+<section id="login" class="card login"><div><p class="eyebrow">01 / ENROLL</p><h2>加入私人设备组</h2><p>从本机 Remote Hub 控制台获取本次启动的登记密钥。登记仅在当前页面有效。</p></div>
+<form id="register"><label>设备名称<input id="deviceName" maxlength="40" placeholder="如：家里的电脑" required autocomplete="off"></label><label>登记密钥<input id="secret" type="password" required autocomplete="off" placeholder="本次启动控制台的组密钥"></label><label class="check"><input id="canShare" type="checkbox" checked>允许收到屏幕共享邀请（仍需本地确认）</label><button type="submit" class="primary">登记本设备 →</button></form></section>
+<section id="workspace" hidden><div class="grid"><article class="card"><div class="row"><div><p class="eyebrow">02 / DEVICES</p><h2>我的设备</h2></div><button id="logout" class="quiet">退出登记</button></div><p id="self">—</p><div id="devices" class="devices"></div></article>
+<article class="card"><p class="eyebrow">03 / SESSION</p><h2>远程会话</h2><div class="session"><b id="sessionTitle">等待连接</b><p id="sessionText">点击在线设备的「请求观看」。</p><p id="route" class="muted">连接路径：—</p></div><div id="incoming" hidden><p id="requestText"></p><div class="actions"><button id="accept" class="primary">接受并选择共享画面</button><button id="decline" class="quiet">拒绝</button></div></div><button id="end" class="danger" disabled>结束会话 / 停止共享</button><p class="muted">系统级控制、文件传输与无人值守尚未启用。</p></article></div>
+<article class="card screen"><div class="row"><div><p class="eyebrow">04 / LIVE VIEW</p><h2>共享画面</h2></div><span id="quality" class="badge">未连接</span></div><div class="canvas"><video id="video" autoplay playsinline muted hidden></video><div id="empty" class="empty"><div class="screen-icon">▱</div><strong>等待授权画面</strong><span>不会在未同意前捕获屏幕</span></div></div></article></section>
+<footer>Remote Hub v0.1 · 验证工程 / 非生产环境 · 不记录屏幕、键盘或会话媒体 · 支持随时终止。</footer></main>
+<script type="module" src="app.js"></script></body></html>
