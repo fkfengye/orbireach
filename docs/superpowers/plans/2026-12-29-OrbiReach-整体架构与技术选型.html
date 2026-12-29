@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<!-- sfh:v2 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbiReach 整体架构与技术选型</title>
+<meta name="description" content="从 Windows 验证版到跨平台原生客户端的架构决策与演进路线">
+<style>
+:root{
+  --bg:#fbfaf7; --bg-soft:#f4f2ec; --card:#fffefb;
+  --text:#1c1c1a; --text-2:#55574f; --text-3:#6f7268;
+  --line:#e5e2d9; --line-strong:#cdc9be;
+  --accent:#1c5c86; --accent-soft:#e8f0f6;
+  --code-bg:#f3f1ea; --row-hover:#f7f5ef; --grid:rgba(28,28,26,.05);
+  --warn-bg:#fbf3e2; --warn-line:#e0c58a; --warn-text:#6b4a08;
+  --danger-bg:#fbeeec; --danger-line:#e0b4ae; --danger-text:#8a3229;
+  --ok-bg:#ecf5ee; --ok-line:#b4d3bd; --ok-text:#225f3e;
+  --f-blue-f:#e9f0f5; --f-blue-s:#8fadc4; --f-blue-t:#12405c;
+  --f-amber-f:#faf0da; --f-amber-s:#d9a441; --f-amber-t:#5e3f0a;
+  --f-gray-f:#f0eee7; --f-gray-s:#a9a79e; --f-gray-t:#2a2a27;
+  --f-red-f:#f7e9e7; --f-red-s:#c25a55; --f-red-t:#8a2f28;
+  --r-sm:4px; --r-md:8px; --r-lg:12px;
+  --sh-1:0 1px 2px rgba(28,28,26,.05); --sh-2:0 2px 12px -4px rgba(28,28,26,.12);
+  --font-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --content-w:780px; --toc-w:180px; --toc-left:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#131518; --bg-soft:#1a1c20; --card:#191c20;
+    --text:#e9eae6; --text-2:#a9ada6; --text-3:#7e827c;
+    --line:#272a2f; --line-strong:#3a3e44;
+    --accent:#79b4dd; --accent-soft:#152b3a;
+    --code-bg:#1f2226; --row-hover:#1e2126; --grid:rgba(233,234,230,.055);
+    --warn-bg:#2a2519; --warn-line:#4a3f24; --warn-text:#d9bd7e;
+    --danger-bg:#2b1c1b; --danger-line:#4d2d2b; --danger-text:#e6a9a2;
+    --ok-bg:#15261c; --ok-line:#2d4a38; --ok-text:#9ed4b5;
+    --f-blue-f:#12283c; --f-blue-s:#4a8cc7; --f-blue-t:#b5d4f4;
+    --f-amber-f:#2a2114; --f-amber-s:#c08a2e; --f-amber-t:#f0cf94;
+    --f-gray-f:#24241f; --f-gray-s:#7a776d; --f-gray-t:#d3d1c7;
+    --f-red-f:#2b1c1b; --f-red-s:#d9706e; --f-red-t:#f3b3ae;
+    --sh-1:0 1px 2px rgba(0,0,0,.4); --sh-2:0 2px 14px -4px rgba(0,0,0,.6);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  font-size:16.5px;line-height:1.78;-webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:1px;background:var(--line);z-index:98;pointer-events:none}
+.progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:99;transition:width .1s linear}
+.wrap{width:100%;max-width:var(--content-w);margin:0 auto;padding:0 32px}
+header.hero{position:relative;padding:72px 0 36px;border-bottom:0}
+header.hero::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:190px;z-index:0;pointer-events:none;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;
+  -webkit-mask-image:linear-gradient(180deg,#000,transparent);
+  mask-image:linear-gradient(180deg,#000,transparent);
+}
+header.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);pointer-events:none}
+header.hero > *{position:relative;z-index:1}
+.kicker{position:relative;margin:0 0 18px;padding-left:14px;font-family:var(--font-mono);font-size:12px;line-height:1.6;letter-spacing:.16em;color:var(--accent);font-weight:600}
+.kicker::before{content:"";position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;background:var(--accent)}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.16;margin:0 0 16px;font-weight:660;letter-spacing:-.012em}
+h1:focus{outline:none}
+.sub{font-size:18px;color:var(--text-2);margin:0 0 22px;line-height:1.65}
+.statusbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11.5px;line-height:1.6;letter-spacing:.04em;padding:4px 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);color:var(--text-2);background:var(--bg-soft)}
+.pill::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--text-3)}
+.pill.warn{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn-text)}
+.pill.warn::before{background:var(--f-amber-s)}
+.pill.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-text)}
+.pill.ok::before{background:var(--ok-text)}
+.meta{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.02em;color:var(--text-3);margin:0}
+nav.toc{margin:28px 0 12px;padding:2px 0 2px 18px;background:none;border:0;border-left:1px solid var(--line-strong);border-radius:0}
+nav.toc .toc-label{margin:0 0 8px;font-family:var(--font-mono);font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--text-3)}
+nav.toc ol{list-style:none;margin:0;padding-left:0;font-size:14.5px;line-height:1.5;color:var(--text-2)}
+nav.toc li{list-style:none}
+nav.toc a{display:block;min-height:40px;padding:9px 0;color:var(--text-2);text-decoration:none;transition:color .15s ease}
+nav.toc a:hover{color:var(--accent)}
+@media (min-width:700px){
+  html[data-toc="inline"] nav.toc ol{columns:2;column-gap:32px}
+  html[data-toc="inline"] nav.toc li{break-inside:avoid}
+}
+
+html[data-toc="float"] nav.toc{position:fixed;top:50%;transform:translateY(-50%);left:var(--toc-left);width:var(--toc-w);margin:0;padding:0;background:none;border:0;border-radius:0;max-height:calc(100vh - 112px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+html[data-toc="float"] nav.toc .toc-label{margin:0 0 10px;padding-left:13px;letter-spacing:.16em}
+html[data-toc="float"] nav.toc ol{margin:0;padding:0;line-height:1.5;counter-reset:toc}
+html[data-toc="float"] nav.toc li{counter-increment:toc;margin:0}
+html[data-toc="float"] nav.toc a{position:relative;display:block;min-height:0;padding:6px 0 6px 25px;border-left:2px solid var(--line);font-size:13px;line-height:1.55;color:var(--text-2)}
+html[data-toc="float"] nav.toc a::before{content:counter(toc,decimal-leading-zero);position:absolute;left:8px;top:6px;font-family:var(--font-mono);font-size:11px;line-height:1.55;letter-spacing:0;color:var(--text-3);opacity:.65}
+html[data-toc="float"] nav.toc a:hover{color:var(--text);border-left-color:var(--line-strong)}
+html[data-toc="float"] nav.toc li.active a{color:var(--accent);border-left-color:var(--accent);font-weight:600;background:linear-gradient(90deg,var(--accent-soft),transparent 72%)}
+html[data-toc="float"] nav.toc li.active a::before{color:var(--accent);opacity:1}
+html[data-toc="float"] main{padding-top:44px}
+
+.width-ctl{position:fixed;top:14px;right:16px;z-index:30;display:flex;align-items:center;gap:2px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:var(--sh-1);opacity:.62;transition:opacity .18s ease}
+.width-ctl:hover,.width-ctl:focus-within{opacity:1}
+.width-ctl span{padding:0 6px 0 4px;font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;color:var(--text-3)}
+.width-ctl button{font:inherit;font-size:12.5px;line-height:1.4;padding:4px 9px;background:none;border:none;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer;transition:color .15s ease,background .15s ease,box-shadow .15s ease}
+.width-ctl button:hover{background:var(--bg-soft);color:var(--text)}
+.width-ctl button[aria-pressed="true"]{background:transparent;color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
+main{padding:8px 0 60px}
+section,h2{scroll-margin-top:32px}
+h2{position:relative;font-size:25px;line-height:1.35;margin:64px 0 20px;font-weight:640;letter-spacing:-.008em;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h2::before{content:"";display:block;height:1px;margin-bottom:10px;background:linear-gradient(90deg,var(--line-strong),transparent)}
+h2::after{content:"";position:absolute;left:0;bottom:-6px;width:44px;height:2px;background:var(--accent)}
+h3{font-size:16.5px;line-height:1.5;margin:30px 0 10px;font-weight:620;padding-left:11px;border-left:2px solid var(--line-strong)}
+p{margin:0 0 20px}
+.lead{font-size:17.5px;line-height:1.8}
+::selection{background:var(--accent-soft);color:var(--text)}
+code{font-family:var(--font-mono);font-size:.88em;background:transparent;border:1px solid var(--line);padding:1px 5px;border-radius:var(--r-sm);color:var(--text)}
+strong{font-weight:600}
+em{font-style:normal;color:var(--accent);font-weight:600}
+figure{position:relative;margin:28px 0;padding:22px 22px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden;transition:border-color .15s ease,box-shadow .15s ease}
+figure::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;background-clip:padding-box;opacity:.55}
+figure > *{position:relative;z-index:1}
+figure svg{display:block;width:100%;height:auto}
+figcaption{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--text-3);text-align:left;line-height:1.6}
+figure.lb-on{cursor:zoom-in}
+figure.lb-on:hover{border-color:var(--line-strong);box-shadow:var(--sh-2)}
+figure.lb-on:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+figure.lb-on::after{content:"⤢";position:absolute;top:10px;right:12px;z-index:2;font-size:13px;line-height:1;color:var(--text-3);opacity:0;transition:opacity .15s ease;pointer-events:none}
+figure.lb-on:hover::after,figure.lb-on:focus-visible::after{opacity:.85}
+dialog.lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,rgba(34,38,46,.9),rgba(6,8,11,.97));color:#eef2f6;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+dialog.lightbox::backdrop{background:rgba(3,5,8,.45)}
+.lb-shell{position:relative;height:100%}
+.lb-stage{position:absolute;inset:0;overflow:hidden;overscroll-behavior:contain;cursor:grab;touch-action:none;user-select:none}
+.lb-stage.is-dragging{cursor:grabbing}
+.lb-stage:focus-visible{outline:2px solid rgba(255,255,255,.32);outline-offset:-3px}
+.lb-stage svg{position:absolute;left:50%;top:50%;width:680px;height:auto;max-width:none;margin:0;transform-origin:center;will-change:transform;background:var(--bg);border-radius:4px;box-shadow:0 26px 72px rgba(0,0,0,.68),0 4px 18px rgba(0,0,0,.45);pointer-events:none;user-select:none}
+.lb-stage svg text{font-family:inherit}
+.lb-stage svg text.m{font-family:var(--font-mono)}
+.lb-header{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;pointer-events:none}
+.lb-title{max-width:min(58vw,620px);padding:9px 14px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(18,21,26,.55);color:#dfe6ee;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.38);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.lb-close{pointer-events:auto;display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(24,27,33,.88);color:#e8edf3;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);transition:background .18s ease,transform .18s ease,border-color .18s ease}
+.lb-close svg{width:20px;height:20px}
+.lb-close:hover{background:rgba(52,57,66,.96);border-color:rgba(255,255,255,.28);transform:translateY(-1px)}
+.lb-hint{position:absolute;z-index:2;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 13px;border-radius:999px;background:rgba(16,19,24,.6);color:rgba(226,233,241,.66);font-size:11px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.lb-hint.is-visible{opacity:1}
+.lb-toolbar{position:absolute;z-index:3;left:50%;bottom:26px;transform:translateX(-50%);pointer-events:none}
+.lb-tools{display:flex;align-items:center;gap:2px;pointer-events:auto;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(20,23,28,.9);box-shadow:0 14px 40px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lb-tools button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:#d9e0e8;cursor:pointer;transition:background .16s ease,color .16s ease,transform .16s ease}
+.lb-tools button svg{width:19px;height:19px}
+.lb-tools button:hover{background:rgba(255,255,255,.13);color:#fff;transform:translateY(-1px)}
+.lb-tools button:active{transform:translateY(0) scale(.94)}
+.lb-tools button:focus-visible{outline:2px solid rgba(160,200,255,.8);outline-offset:3px}
+.lb-divider{width:1px;height:20px;margin:0 5px;background:rgba(255,255,255,.14)}
+.lb-level{min-width:52px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:#e4eaf1;letter-spacing:.02em;user-select:none}
+@media (prefers-reduced-motion:reduce){.lb-close,.lb-tools button,.lb-hint{transition:none}}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:22px 0;font-size:14.5px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-1);overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-weight:600;font-size:12px;line-height:1.5;color:var(--text-3);letter-spacing:.08em;background:var(--bg-soft);padding:10px 14px;border-bottom:1px solid var(--line-strong)}
+td:first-child{font-weight:600;color:var(--text)}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--row-hover)}
+tbody tr:hover td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+table code{font-size:12.5px}
+pre{margin:22px 0;padding:14px 16px;background:var(--code-bg);border:1px solid var(--line);border-radius:var(--r-md);overflow-x:auto;font-family:var(--font-mono);font-size:13px;line-height:1.72;tab-size:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+pre code{background:none;border:0;padding:0;font-size:inherit;border-radius:0}
+pre.term{background:var(--bg-soft);border-left:3px solid var(--line-strong);font-size:13px;line-height:1.85;white-space:pre-wrap}
+pre.term b{color:var(--ok-text);font-weight:500}
+pre.term i{color:var(--danger-text);font-style:normal}
+pre.term u{color:var(--warn-text);text-decoration:none}
+@media (prefers-color-scheme: dark){
+  pre{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+}
+.callout{margin:26px 0;padding:16px 20px;background:var(--bg-soft);border:1px solid var(--line);border-left:3px solid var(--warn-line);border-radius:4px 8px 8px 4px;font-size:14.8px;line-height:1.75;color:var(--text)}
+.callout p:last-child{margin-bottom:0}
+.callout strong{color:inherit}
+.callout>strong:first-child{color:var(--warn-text)}
+.callout.danger{background:var(--bg-soft);border-left-color:var(--danger-line);color:var(--text)}
+.callout.danger>strong:first-child{color:var(--danger-text)}
+.callout.ok{background:var(--bg-soft);border-left-color:var(--ok-line);color:var(--text)}
+.callout.ok>strong:first-child{color:var(--ok-text)}
+ul.plain{margin:0 0 20px;padding-left:22px}
+ul.plain li{margin-bottom:10px}
+ol.steps{margin:0 0 20px;padding-left:24px}
+ol.steps li{margin-bottom:14px;padding-left:4px}
+ol.steps li::marker{font-family:var(--font-mono);color:var(--accent);font-size:.92em}
+footer{position:relative;border-top:1px solid var(--line-strong);padding:32px 0 88px;font-size:12.5px;color:var(--text-3);line-height:1.8}
+footer p{margin:0 0 12px}
+footer p:last-child{margin-bottom:0}
+
+/* 回到顶部：图纸化的方形浮钮，随滚动迟滞显隐 */
+.to-top{position:fixed;right:24px;bottom:24px;z-index:40;width:44px;height:44px;display:grid;place-items:center;padding:0;background:var(--card);color:var(--text-2);border:1px solid var(--line-strong);border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.10);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s,color .15s ease,border-color .15s ease,background .15s ease}
+.to-top.is-visible{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.to-top:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
+.to-top:active{transform:scale(.96)}
+.to-top svg{display:block;width:20px;height:20px}
+@media (prefers-color-scheme: dark){
+  .to-top{box-shadow:0 6px 20px rgba(0,0,0,.5)}
+}
+:where(a,button,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm)}
+:focus:not(:focus-visible){outline:none}
+@media (pointer:coarse){
+  .width-ctl button{min-width:40px;min-height:40px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .to-top,nav.toc a,.width-ctl button{transition:none}
+}
+@media (max-width:1024px){
+  th,td{padding:10px 11px}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  header.hero{padding:64px 0 28px}
+  figure{padding:14px 14px 12px;margin:22px -8px}
+  table{font-size:13.5px}
+  th,td{padding:9px 10px;overflow-wrap:anywhere}
+  td:first-child code{white-space:normal}
+  pre{font-size:12px}
+  .width-ctl{top:10px;right:10px;padding:3px;gap:0}
+  .width-ctl span{display:none}
+  .to-top{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  section,h2{scroll-margin-top:20px}
+  nav.toc a{min-height:44px;padding:11px 0 11px 14px}
+  footer{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .lb-header{padding:12px}
+  .lb-title{max-width:52vw;font-size:11px}
+  .lb-toolbar{bottom:16px}
+  .lb-tools button{width:34px;height:34px}
+  .lb-hint{bottom:74px}
+}
+@media print{
+  .progress,.width-ctl,.to-top,nav.toc,dialog.lightbox{display:none!important}
+  html[data-toc="float"] main{padding-top:0}
+  html[data-toc="float"] nav.toc{display:none!important}
+  header.hero::before,figure::before,body::before{display:none!important}
+  .wrap{max-width:none;padding:0}
+  thead{display:table-header-group}
+  tr,figure,pre,.callout{break-inside:avoid}
+  pre{white-space:pre-wrap;overflow:visible}
+  figure,table{box-shadow:none}
+  body{font-size:11pt}
+}
+
+/* 图例与等宽注解（沿用模板既有图表变量，不新增配色） */
+figure .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-start;margin-top:12px;font-size:12.5px;color:var(--text-3)}
+figure .legend span{display:inline-flex;align-items:center;gap:6px}
+figure .legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+figure .legend i.gray{background:var(--f-gray-s)}
+figure .legend i.blue{background:var(--f-blue-s)}
+figure .legend i.amber{background:var(--f-amber-s)}
+figure .legend i.red{background:var(--f-red-s)}
+figure svg text.m{font-family:var(--font-mono)}
+td code, th code{overflow-wrap:anywhere}
+td:first-child code{white-space:nowrap}
+@media (max-width:760px){ th,td{padding:9px 9px} }
+
+/* ── 代码块：macOS 窗口外壳 + 离线语法高亮（零外链；只新增变量与规则） ── */
+:root{
+  --syn-keyword:#1b5578; --syn-string:#7a4a12; --syn-number:#3d6a44;
+  --syn-function:#8a3d2b; --syn-type:#7b3f5e; --syn-comment:#696c62; --syn-punct:#55574f;
+  --code-bar:#eceae2; --code-bar-line:#dedbd1;
+  --tl-red:#ff5f57; --tl-yellow:#febc2e; --tl-green:#28c840;
+  --cw-r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --syn-keyword:#7fb4dd; --syn-string:#d6a97a; --syn-number:#93c493;
+    --syn-function:#e5a794; --syn-type:#dba6c2; --syn-comment:#8b8f88; --syn-punct:#a9ada6;
+    --code-bar:#1b1e22; --code-bar-line:#2a2e33;
+    --tl-red:#f2564d; --tl-yellow:#f0b429; --tl-green:#2eb84a;
+  }
+  .cw-dots i{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+}
+.tok-k{color:var(--syn-keyword)}
+.tok-s{color:var(--syn-string)}
+.tok-n{color:var(--syn-number)}
+.tok-f{color:var(--syn-function)}
+.tok-t{color:var(--syn-type)}
+.tok-c{color:var(--syn-comment)}
+.tok-o{color:var(--syn-punct)}
+.tok-k,.tok-t{font-weight:600}
+.code-win{position:relative;margin:22px 0;border:1px solid var(--line);border-radius:var(--cw-r);background:var(--code-bg);box-shadow:var(--sh-1);overflow:hidden}
+.cw-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-height:36px;padding:6px 8px 6px 12px;background:var(--code-bar);border-bottom:1px solid var(--code-bar-line);user-select:none;-webkit-user-select:none}
+.cw-dots{display:inline-flex;align-items:center;gap:8px;flex:none}
+.cw-dots i{display:block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(28,28,26,.10)}
+.cw-dots i:nth-child(1){background:var(--tl-red)}
+.cw-dots i:nth-child(2){background:var(--tl-yellow)}
+.cw-dots i:nth-child(3){background:var(--tl-green)}
+.cw-lang{font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.10em;text-transform:uppercase;color:var(--text-2);margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-copy{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;min-width:56px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-3);font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.02em;white-space:nowrap;cursor:pointer;opacity:.72;-webkit-appearance:none;appearance:none;transition:opacity .15s ease,color .15s ease,background .15s ease,border-color .15s ease}
+.cw-copy::before{content:"";position:absolute;inset:-6px}
+.cw-copy:hover,.cw-copy:focus-visible{opacity:1;color:var(--accent);background:var(--bg-soft);border-color:var(--line)}
+.cw-copy[hidden]{display:none}
+.cw-copy[data-state="ok"]{color:var(--syn-number);opacity:1}
+.cw-copy[data-state="err"]{color:var(--danger-text);opacity:1}
+.cw-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.code-win pre{margin:0;padding:14px 16px 15px;border:0;border-radius:0;box-shadow:none;background:var(--code-bg);overflow-x:auto;overscroll-behavior-x:contain;font-size:13px;line-height:1.72;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.code-win pre code{background:transparent;border:0;padding:0;border-radius:0;font-size:inherit;color:var(--text)}
+.code-win pre:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (pointer:coarse){
+  .cw-copy{min-height:40px;min-width:60px}
+}
+@media (max-width:600px){
+  .code-win{margin:18px -8px}
+  .cw-bar{min-height:44px;padding:8px 8px 8px 10px}
+  .cw-dots i{width:12px;height:12px}
+  .cw-lang{font-size:11px;letter-spacing:.06em}
+  .cw-copy{min-height:40px;min-width:60px}
+  .code-win pre{padding:12px 12px 13px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cw-copy{transition:none}
+}
+@media print{
+  .code-win{border:1px solid #999;background:#fff;box-shadow:none;margin:14px 0;break-inside:avoid}
+  .cw-bar{background:none;border-bottom:1px solid #999;min-height:0;padding:0 0 4px}
+  .cw-dots,.cw-copy,.cw-status{display:none!important}
+  .cw-lang{color:#000;font-size:11px}
+  .code-win pre{white-space:pre-wrap;overflow:visible;font-size:9.5pt;line-height:1.6;color:#1a1a1a;background:#fff;padding:0 0 6px}
+  .code-win .tok-k,.code-win .tok-s,.code-win .tok-n,.code-win .tok-f,.code-win .tok-t,.code-win .tok-o{color:#1a1a1a!important}
+  .code-win .tok-c{color:#555!important}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="bar"></div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs></svg>
+
+<div class="width-ctl" role="group" aria-label="页面宽度">
+  <span>宽度</span>
+  <button type="button" data-w="720">窄</button>
+  <button type="button" data-w="780">标准</button>
+  <button type="button" data-w="980">宽</button>
+  <button type="button" data-w="max">满宽</button>
+</div>
+
+<div class="wrap">
+<header class="hero">
+  <p class="kicker">技术设计 · OrbiReach</p>
+  <h1 tabindex="-1">OrbiReach 整体架构与技术选型</h1>
+  <p class="sub">从 Windows 验证版到跨平台原生客户端的架构决策与演进路线</p>
+  <div class="statusbar">
+    <span class="pill ok">已核对当前代码</span>
+    <span class="pill warn">目标架构为提案</span>
+  </div>
+  <p class="meta">2026-12-29 · v0.3.2 · 约 12 分钟</p>
+</header>
+
+<nav class="toc" id="toc" aria-labelledby="toc-label">
+  <p class="toc-label" id="toc-label">目录</p>
+  <ol>
+    <li><a href="#summary">一、架构定位与现状</a></li>
+    <li><a href="#current">二、现有整体架构</a></li>
+    <li><a href="#layers">三、应用分层与代码组织</a></li>
+    <li><a href="#stack">四、当前技术栈与选型依据</a></li>
+    <li><a href="#session">五、设备连接、授权与当前边界</a></li>
+    <li><a href="#target">六、长期目标架构与技术选型</a></li>
+    <li><a href="#patterns">七、设计模式、可扩展性与质量</a></li>
+    <li><a href="#roadmap">八、演进路线与验收标准</a></li>
+  </ol>
+</nav>
+
+<main>
+<!-- 代码块写作：<pre data-lang="javascript"><code>…</code></pre>，模板脚本会自动包成 .code-win 并离线高亮 + 给复制按钮；
+     终端输出、检查矩阵用 <pre class="term">（永不包装）。不要手写 .code-win、span.tok-* 或行号。 -->
+<section id="summary">
+<h2>一、架构定位与现状</h2>
+<p class="lead">OrbiReach v0.3.2 是 Windows 原生桌面优先的开发验证版。当前采用 Go 控制面、C# WinForms 客户端、WebView2 内嵌 WebRTC 媒体引擎；长期建议采用 Flutter + Rust + Go + WebRTC。保留既有验证基线，按端到端可验收的阶段逐步演进。</p><table><thead><tr><th>能力</th><th>当前状态</th><th>目标</th></tr></thead><tbody><tr><td>Windows 原生客户端</td><td>已编译、实际窗口验证</td><td>正式 Windows 安装包</td></tr><tr><td>设备登记、授权及只读会话</td><td>已完成本机验证</td><td>持久设备身份与安全会话</td></tr><tr><td>视频传输</td><td>合成画面 WebRTC 验证通过</td><td>真实双设备共享验收</td></tr><tr><td>macOS / Android / iOS</td><td>未实现</td><td>原生可安装客户端</td></tr><tr><td>LAN / VPN / NAT / TURN</td><td>未完成跨机、外网验证</td><td>按网络环境逐项验收</td></tr><tr><td>远程输入</td><td>未实现</td><td>仅系统允许且显式授权的能力</td></tr></tbody></table><div class="callout"><strong>关键结论：</strong>不要把 v0.3.2 的本机实验等同于 UU 远程等成熟产品。不对尚未实机验证的能力作生产承诺。</div>
+</section>
+
+<section id="current">
+<h2>二、现有整体架构</h2>
+<p>当前架构把控制面和媒体面分开，桌面程序是原生 Windows 窗口，媒体部分使用 WebView2 而不是要求用户打开浏览器。</p><figure><svg viewBox="0 0 680 342" width="100%" role="img" aria-label="现有客户端与信令服务"><title>现有客户端与信令服务</title><desc>信令服务处理连接及授权；真正视频经 WebRTC 端到端传输，当前验证范围仅本机。</desc><rect x="40" y="20" width="270" height="91" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="53" y="39" font-size="13" font-weight="600" fill="var(--f-blue-t)">主控端 · Windows</text><text x="53" y="58" font-size="11" fill="var(--f-blue-t)" class="m">MainForm / HubApi</text><text x="53" y="74" font-size="11" fill="var(--f-blue-t)">设备选择、会话申请、接收画面</text><text x="53" y="90" font-size="11" fill="var(--f-blue-t)">接收授权后才建立媒体连接</text><rect x="370" y="20" width="270" height="91" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="383" y="39" font-size="13" font-weight="600" fill="var(--f-blue-t)">被控端 · Windows</text><text x="383" y="58" font-size="11" fill="var(--f-blue-t)" class="m">MainForm / MediaWindow</text><text x="383" y="74" font-size="11" fill="var(--f-blue-t)">被控端明确接受、系统选择画面</text><text x="383" y="90" font-size="11" fill="var(--f-blue-t)">结束即释放媒体资源</text><line x1="175" y1="112" x2="175" y2="147" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="505" y1="112" x2="505" y2="147" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="175" y="134" fill="var(--text-2)" font-size="11" text-anchor="middle">HTTP / JSON</text><text x="505" y="134" fill="var(--text-2)" font-size="11" text-anchor="middle">HTTP / JSON</text><rect x="40" y="149" width="600" height="89" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="53" y="168" font-size="13" font-weight="600" fill="var(--f-gray-t)">Go 信令服务 · 设备组控制面</text><text x="53" y="187" font-size="11" fill="var(--f-gray-t)" class="m">remote-hub.exe / internal/application</text><text x="53" y="203" font-size="11" fill="var(--f-gray-t)">注册、授权、设备列表、SDP 信令、会话状态</text><text x="53" y="219" font-size="11" fill="var(--f-gray-t)">默认回环监听；未授权拒绝</text><line x1="175" y1="240" x2="175" y2="265" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="505" y1="240" x2="505" y2="265" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="267" width="270" height="58" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="53" y="286" font-size="13" font-weight="600" fill="var(--f-blue-t)">媒体接收</text><text x="53" y="305" font-size="11" fill="var(--f-blue-t)" class="m">WebRTC / recvonly</text><rect x="370" y="267" width="270" height="58" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="383" y="286" font-size="13" font-weight="600" fill="var(--f-blue-t)">媒体发送</text><text x="383" y="305" font-size="11" fill="var(--f-blue-t)" class="m">WebRTC / 显式共享</text><line x1="368" y1="296" x2="312" y2="296" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="340" y="254" fill="var(--text-2)" font-size="11" text-anchor="middle">授权后协商</text></svg><div class="legend"><span><i class="gray"></i>结构与底座</span><span><i class="blue"></i>连接与主流程</span></div><figcaption>图 1：信令服务处理连接及授权；真正视频经 WebRTC 端到端传输，当前验证范围仅本机。</figcaption></figure><table><thead><tr><th>组件</th><th>源码位置</th><th>职责与边界</th></tr></thead><tbody><tr><td>原生桌面主程序</td><td><code>desktop/src/MainForm.cs</code></td><td>设备列表、连接请求及授权交互</td></tr><tr><td>本地服务生命周期</td><td><code>desktop/src/LocalHub.cs</code></td><td>每次启动临时服务；随机回环端口、临时组密钥</td></tr><tr><td>API 客户端</td><td><code>desktop/src/HubApi.cs</code></td><td>REST/JSON、Bearer token、会话信令</td></tr><tr><td>媒体窗口与引擎</td><td><code>desktop/src/MediaWindow.cs</code>、<code>desktop/media/</code></td><td>本地隔离资源；WebRTC 协商及观看</td></tr><tr><td>Go Hub</td><td><code>cmd/remote-hub/</code></td><td>设备管理、会话、信令；不默认转发视频</td></tr><tr><td>早期浏览器原型</td><td><code>web/</code></td><td>开发对照，不是正式产品入口</td></tr></tbody></table><div class="callout"><strong>部署边界：</strong>默认仅回环地址，非回环绑定要求 TLS；该开发版不应直接暴露到公网。</div>
+</section>
+
+<section id="layers">
+<h2>三、应用分层与代码组织</h2>
+<p>服务端已经采用领域、应用、接口适配和入口分层。客户端初步按 UI、API、媒体和本地服务拆分，仍需要进一步解耦 UI 与会话编排。</p><figure><svg viewBox="0 0 680 411" width="100%" role="img" aria-label="当前 Go 服务端依赖方向"><title>当前 Go 服务端依赖方向</title><desc>入口和适配器依赖应用层；领域层保持独立，持久化目前尚未抽象。</desc><rect x="75" y="12" width="530" height="82" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="88" y="31" font-size="13" font-weight="600" fill="var(--f-gray-t)">入口层 · Bootstrap</text><text x="88" y="50" font-size="11" fill="var(--f-gray-t)" class="m">cmd/remote-hub/main.go</text><text x="88" y="66" font-size="11" fill="var(--f-gray-t)">组装配置、启动 HTTP/TLS</text><text x="88" y="82" font-size="11" fill="var(--f-gray-t)">监听失败则明确报错</text><line x1="340" y1="94" x2="340" y2="110" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="75" y="112" width="530" height="82" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="88" y="131" font-size="13" font-weight="600" fill="var(--f-blue-t)">适配器层 · HTTP API</text><text x="88" y="150" font-size="11" fill="var(--f-blue-t)" class="m">internal/adapters/httpapi</text><text x="88" y="166" font-size="11" fill="var(--f-blue-t)">解析 JSON、校验、限频、统一响应</text><text x="88" y="182" font-size="11" fill="var(--f-blue-t)">无效请求返回 HTTP 错误</text><line x1="340" y1="194" x2="340" y2="210" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="75" y="212" width="530" height="82" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="88" y="231" font-size="13" font-weight="600" fill="var(--f-blue-t)">应用层 · Application</text><text x="88" y="250" font-size="11" fill="var(--f-blue-t)" class="m">internal/application/service.go</text><text x="88" y="266" font-size="11" fill="var(--f-blue-t)">设备注册、授权、会话、信令与超时</text><text x="88" y="282" font-size="11" fill="var(--f-blue-t)">拒绝、失效、撤销会话</text><line x1="340" y1="294" x2="340" y2="310" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="75" y="312" width="530" height="82" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="88" y="331" font-size="13" font-weight="600" fill="var(--f-gray-t)">领域层 · Domain</text><text x="88" y="350" font-size="11" fill="var(--f-gray-t)" class="m">internal/domain/model.go</text><text x="88" y="366" font-size="11" fill="var(--f-gray-t)">Device、Session、State</text><text x="88" y="382" font-size="11" fill="var(--f-gray-t)">规则与协议不依赖 HTTP/UI</text></svg><div class="legend"><span><i class="gray"></i>结构与底座</span><span><i class="blue"></i>连接与主流程</span></div><figcaption>图 2：入口和适配器依赖应用层；领域层保持独立，持久化目前尚未抽象。</figcaption></figure><table><thead><tr><th>层级</th><th>当前实现</th><th>后续改进</th></tr></thead><tbody><tr><td>Domain</td><td>Device、Session、State</td><td>领域规则不依赖框架</td></tr><tr><td>Application</td><td>Service（内存状态与会话逻辑）</td><td>UseCase、Repository 接口、授权策略</td></tr><tr><td>Adapter</td><td>HTTP/JSON、WebRTC 媒体窗口</td><td>协议版本、标准化适配器</td></tr><tr><td>Infrastructure</td><td>回环 Hub、HTTP 客户端</td><td>持久化、可观察性、部署配置</td></tr><tr><td>Presentation</td><td>WinForms 窗口及控件</td><td>Flutter UI；ViewModel 与状态管理</td></tr></tbody></table><h3>仓库目录</h3><pre data-lang="tree"><code>orbireach/
+├── cmd/remote-hub/          # Go 服务入口
+├── internal/
+│   ├── domain/              # 领域对象
+│   ├── application/         # 应用服务
+│   └── adapters/httpapi/    # HTTP 适配器
+├── desktop/
+│   ├── src/                 # C# 客户端
+│   ├── media/               # WebRTC 媒体适配
+│   ├── assets/              # 图标及应用配置
+│   └── tests/               # Windows 验证
+├── web/                     # 早期 Web 原型
+├── tests/                   # 自动化测试
+└── docs/                    # 项目文档</code></pre><div class="callout"><strong>依赖原则：</strong>业务层不应依赖窗口控件、操作系统 SDK、数据库实现或网络框架。</div>
+</section>
+
+<section id="stack">
+<h2>四、当前技术栈与选型依据</h2>
+<p>现在的技术栈以快速验证实际产品形态为优先。WinForms 是阶段性选择，Go 与标准媒体协议具备更长的复用价值。</p><table><thead><tr><th>模块</th><th>技术</th><th>为什么用</th><th>代价与边界</th></tr></thead><tbody><tr><td>Windows UI</td><td>C# / .NET Framework 4.8 / WinForms</td><td>可独立编译 EXE；本机已有工具；原生控件可直接验证</td><td>Windows 专用；自绘与高 DPI 需要额外验证</td></tr><tr><td>服务端</td><td>Go 1.23+ 标准库</td><td>易部署为单二进制；并发与测试能力；低依赖</td><td>需进一步抽象存储、扩展部署</td></tr><tr><td>媒体</td><td>WebRTC + WebView2</td><td>成熟实时媒体能力，减少自行开发协议和编解码成本</td><td>当前依赖 Windows WebView2 Runtime；跨平台需重新评估媒体适配</td></tr><tr><td>API</td><td>HTTP REST + JSON</td><td>协议简单、便于排查与跨语言测试</td><td>轮询不如推送高效；后续可演进</td></tr><tr><td>状态存储</td><td>内存 Map / Mutex</td><td>无需数据库即可验证授权状态机</td><td>重启即失效；不支持持久账号和多实例</td></tr><tr><td>工具链</td><td>Go Test、Python、C# Probe</td><td>验证业务、真实窗口、自动化合成媒体</td><td>需 CI 和实机矩阵补足</td></tr></tbody></table><h3>为什么不直接使用浏览器或四端独立开发？</h3><ul class="plain"><li><strong>纯浏览器</strong>：无法满足独立桌面程序体验及完整的平台集成目标。</li><li><strong>四套独立 UI</strong>：重复实现导航、设备管理和会话状态，导致维护与一致性成本增长。</li><li><strong>过早重写</strong>：尚未完成真实双设备验证，贸然替换全部模块会丢失已取得的测试基线。</li></ul><div class="callout"><strong>技术选型判断：</strong>将 WinForms 当作原型而非永久跨平台基础；不要为追求统一技术而消灭现有可运行基线。</div>
+</section>
+
+<section id="session">
+<h2>五、设备连接、授权与当前边界</h2>
+<p>应用层以临时设备组和会话状态为中心。当前默认只有观看权限，授权、连接、超时和结束形成闭环；并非无人值守远程控制。</p><ol class="steps"><li><strong>登记设备</strong>：组密钥只用于临时设备登记。每台设备获得独立凭据。</li><li><strong>发起请求</strong>：主控选择被控设备，服务端检查会话关系及设备状态。</li><li><strong>明确授权</strong>：被控端确认观看，再由系统选择要共享的画面。</li><li><strong>建立媒体会话</strong>：信令服务交换 SDP，媒体由 WebRTC 协商；不向未授权端发送画面。</li><li><strong>结束或撤销</strong>：结束会话、共享停止或连接异常时关闭媒体资源。</li></ol><table><thead><tr><th>参数</th><th>当前源码值</th><th>含义</th></tr></thead><tbody><tr><td>设备租约</td><td>35 秒</td><td>等待设备心跳的在线有效期</td></tr><tr><td>连接请求有效期</td><td>90 秒</td><td>授权邀请超时</td></tr><tr><td>会话有效期</td><td>30 分钟</td><td>服务端会话生命周期限制</td></tr><tr><td>客户端轮询</td><td>850 毫秒</td><td>Windows 端刷新事件的定时器间隔</td></tr><tr><td>HTTP 客户端超时</td><td>7 秒</td><td>API 调用的超时</td></tr><tr><td>后台清理间隔</td><td>5 秒</td><td>Go 服务清理过期状态</td></tr><tr><td>传输配置</td><td>回环 HTTP；非回环 TLS</td><td>默认无第三方 STUN；可选配置 STUN，尚无 TURN</td></tr></tbody></table><div class="callout"><strong>安全边界：</strong>持久账号体系、设备公钥信任、信令身份绑定和真实网络验证均是后续工作。不要把临时组密钥当长期账户凭据。</div>
+</section>
+
+<section id="target">
+<h2>六、长期目标架构与技术选型</h2>
+<p>推荐 Flutter + Rust + Go + WebRTC 作为长期方向，但先通过实际端到端验证确定其可行性，再将原型逐步迁移为共享客户端架构。</p><figure><svg viewBox="0 0 680 540" width="100%" role="img" aria-label="目标跨平台架构（提案）"><title>目标跨平台架构（提案）</title><desc>Flutter 共享界面、Rust 客户端核心和平台适配器分离，Go 服务端继续承担信令与身份管理。</desc><rect x="40" y="12" width="600" height="82" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="53" y="31" font-size="13" font-weight="600" fill="var(--f-gray-t)">统一客户端 · Windows / macOS / Android / iOS</text><text x="53" y="50" font-size="11" fill="var(--f-gray-t)" class="m">Flutter / Dart（提案）</text><text x="53" y="66" font-size="11" fill="var(--f-gray-t)">共享界面、设备列表、会话状态、平台差异提示</text><text x="53" y="82" font-size="11" fill="var(--f-gray-t)">原生可安装应用；不依赖外部浏览器</text><line x1="340" y1="95" x2="340" y2="111" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="113" width="600" height="82" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="53" y="132" font-size="13" font-weight="600" fill="var(--f-blue-t)">共享核心 · Rust</text><text x="53" y="151" font-size="11" fill="var(--f-blue-t)" class="m">Client Core / Session / Identity</text><text x="53" y="167" font-size="11" fill="var(--f-blue-t)">协议、连接状态、授权边界、可插拔接口</text><text x="53" y="183" font-size="11" fill="var(--f-blue-t)">验证失败时拒绝会话，不降级权限</text><line x1="185" y1="196" x2="185" y2="212" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="214" width="290" height="84" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="53" y="233" font-size="13" font-weight="600" fill="var(--f-blue-t)">原生平台适配器</text><text x="53" y="252" font-size="11" fill="var(--f-blue-t)" class="m">Windows / macOS / Android / iOS</text><text x="53" y="268" font-size="11" fill="var(--f-blue-t)">调用系统允许的画面共享能力</text><text x="53" y="284" font-size="11" fill="var(--f-blue-t)">权限不支持则明确禁用</text><rect x="350" y="214" width="290" height="84" rx="10" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.5"/><text x="363" y="233" font-size="13" font-weight="600" fill="var(--f-blue-t)">媒体与传输引擎</text><text x="363" y="252" font-size="11" fill="var(--f-blue-t)" class="m">WebRTC / Transport</text><text x="363" y="268" font-size="11" fill="var(--f-blue-t)">编码、媒体协商、连接与视频接收</text><text x="363" y="284" font-size="11" fill="var(--f-blue-t)">按测试结果确定支持能力</text><line x1="495" y1="196" x2="495" y2="212" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><path d="M 40 155 H 20 V 362 H 38" fill="none" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><path d="M 640 255 H 660 V 462 H 642" fill="none" stroke="var(--f-blue-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="321" width="600" height="83" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="53" y="340" font-size="13" font-weight="600" fill="var(--f-gray-t)">服务端 · Go 控制面</text><text x="53" y="359" font-size="11" fill="var(--f-gray-t)" class="m">Identity / Device / Signaling / Session</text><text x="53" y="375" font-size="11" fill="var(--f-gray-t)">持久设备身份、会话授权、连接协调</text><text x="53" y="391" font-size="11" fill="var(--f-gray-t)">授权错误拒绝；服务可自托管</text><line x1="185" y1="405" x2="185" y2="420" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="422" width="290" height="83" rx="10" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.5"/><text x="53" y="441" font-size="13" font-weight="600" fill="var(--f-gray-t)">持久存储</text><text x="53" y="460" font-size="11" fill="var(--f-gray-t)" class="m">PostgreSQL（提案）</text><text x="53" y="476" font-size="11" fill="var(--f-gray-t)">用户、设备、授权、审计元数据</text><text x="53" y="492" font-size="11" fill="var(--f-gray-t)">不存储媒体内容</text><rect x="350" y="422" width="290" height="83" rx="10" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.5"/><text x="363" y="441" font-size="13" font-weight="600" fill="var(--f-amber-t)">中继与网络验证</text><text x="363" y="460" font-size="11" fill="var(--f-amber-t)" class="m">STUN / TURN（提案）</text><text x="363" y="476" font-size="11" fill="var(--f-amber-t)">LAN、VPN、公网连接测试</text><text x="363" y="492" font-size="11" fill="var(--f-amber-t)">失败显式报告，不虚构连通</text><text x="340" y="527" fill="var(--text-2)" font-size="11" text-anchor="middle">所有平台按实际权限与实机验收结果声明支持</text></svg><div class="legend"><span><i class="gray"></i>结构与底座</span><span><i class="blue"></i>连接与主流程</span><span><i class="amber"></i>待验证或注意</span></div><figcaption>图 3：Flutter 共享界面、Rust 客户端核心和平台适配器分离，Go 服务端继续承担信令与身份管理。</figcaption></figure><table><thead><tr><th>模块</th><th>建议选型</th><th>理由</th></tr></thead><tbody><tr><td>跨平台界面</td><td>Flutter / Dart</td><td>共享界面及业务交互；支持 Windows、macOS、Android、iOS 等目标平台</td></tr><tr><td>客户端核心</td><td>Rust</td><td>内存安全与低层接口能力，封装会话、协议、连接管理；边界清晰，减少重复</td></tr><tr><td>平台适配</td><td>系统原生 SDK + 插件接口</td><td>图形、系统权限和生命周期因平台而异；不能靠 UI 框架一键实现</td></tr><tr><td>媒体传输</td><td>WebRTC</td><td>标准实时媒体协议，有成熟 ICE 与媒体协商体系；仍需实测实现质量</td></tr><tr><td>服务端</td><td>Go</td><td>保留已有控制面和测试，逐步实现鉴权、设备信任、信令扩展</td></tr><tr><td>持久化</td><td>PostgreSQL（建议）</td><td>用户、设备、授权关系等结构化数据；缓存与队列按规模引入</td></tr><tr><td>跨网连通</td><td>经授权网络下验证 LAN/VPN、STUN/TURN</td><td>直连优先并明确报告中继与连接失败；不承诺任意网络均能连通</td></tr></tbody></table><h3>平台支持声明</h3><table><thead><tr><th>平台</th><th>作为主控端（目标）</th><th>作为被控端（目标与限制）</th></tr></thead><tbody><tr><td>Windows</td><td>查看其他授权设备</td><td>经授权共享画面；输入控制另行验证</td></tr><tr><td>macOS</td><td>查看其他授权设备</td><td>必须遵守系统屏幕录制等权限</td></tr><tr><td>Android</td><td>优先验证手机观看电脑</td><td>用户明确批准屏幕共享；控制能力独立评估</td></tr><tr><td>iOS</td><td>观看其他授权设备</td><td>屏幕共享按系统 API 与版本评估，不承诺全系统第三方远程输入</td></tr></tbody></table><div class="callout"><strong>目标架构不是完成状态。</strong>Flutter、Rust、数据库及 TURN 在当前代码中尚未实现；系统权限边界不得通过绕过机制弥补。</div>
+</section>
+
+<section id="patterns">
+<h2>七、设计模式、可扩展性与质量</h2>
+<p>分层架构应围绕可替换边界展开，而不是堆叠框架。生产化优先明确协议、权限、依赖与测试契约。</p><table><thead><tr><th>原则 / 模式</th><th>落地方向</th><th>解决的问题</th></tr></thead><tbody><tr><td>六边形架构 / DIP</td><td>核心依赖端口接口；具体 HTTP、存储和平台实现由适配器提供</td><td>降低跨平台耦合</td></tr><tr><td>Adapter</td><td>只在平台模块封装系统共享能力与媒体事件</td><td>隔离 OS 差异</td></tr><tr><td>Strategy</td><td>通过连通性和授权策略接口选择可用能力</td><td>按环境显式选择，失败可观测</td></tr><tr><td>状态机</td><td>申请、授权、连接、关闭等事件受规则约束</td><td>减少非法状态和并发错误</td></tr><tr><td>Repository</td><td>业务通过设备、账户、会话仓储接口访问数据</td><td>支持测试替身与持久化演进</td></tr><tr><td>Observer / 事件</td><td>UI 订阅状态与结果，不直接嵌入核心流程</td><td>保持界面响应和低耦合</td></tr></tbody></table><h3>验收质量门槛</h3><ul class="plain"><li><strong>授权与安全</strong>：缺少明确授权必须拒绝；测试撤销、超时、断网和资源释放。</li><li><strong>可测试性</strong>：域逻辑单元测试、接口契约测试、跨平台端到端实机验证。</li><li><strong>健壮性</strong>：重连状态明确、连接失败可解释、异常不泄露密钥。</li><li><strong>部署与开源</strong>：保留依赖许可证，提供可复现构建、版本发布、最小化日志和第三方依赖扫描。</li><li><strong>界面质量</strong>：实际设备高 DPI、桌面缩放、移动端旋转与原生控件的可读性。</li></ul><div class="callout"><strong>现状差距：</strong>当前已实现分层及状态逻辑的初步形态，尚未完成完整的端口依赖倒置与跨平台插件体系。</div>
+</section>
+
+<section id="roadmap">
+<h2>八、演进路线与验收标准</h2>
+<p>先证明用户真正关心的远程连接能在真实设备间运行，再投资统一客户端架构；每个阶段均保留可回退版本，减少一次性重写风险。</p><table><thead><tr><th>阶段</th><th>交付</th><th>验收标准</th></tr></thead><tbody><tr><td>P0 · v0.3.2 基线</td><td>现有 Windows 原型、Go 控制面</td><td>Go 单测和静态检查、Windows 编译、合成媒体验证；代码已推送</td></tr><tr><td>P1 · 真实连接</td><td>两台 Windows 设备或 Android 观看 Windows</td><td>受信任测试网络，用户授权后真实画面可见；拒绝、结束、系统停止生效</td></tr><tr><td>P2 · 统一核心</td><td>Flutter UI、Rust 核心的第一条业务路径</td><td>同一协议与授权契约；保留原型作为回归对照</td></tr><tr><td>P3 · 持久身份与网络</td><td>设备绑定、授权撤销及 LAN/VPN/WAN 测试</td><td>身份验证与授权边界明确；独立报告 NAT 和中继结果</td></tr><tr><td>P4 · 平台扩展与发布</td><td>Windows、macOS、Android、iOS 的支持矩阵及安装物</td><td>按真实平台、版本与权限验证，构建可复现</td></tr></tbody></table><h3>当前仓库基线与参考</h3><ul class="plain"><li><strong>GitHub</strong>：<code>github.com/fkfengye/orbireach</code>，当前已推送的初始代码提交 <code>62b3613</code>。</li><li><strong>源码依据</strong>：<code>go.mod</code>、<code>internal/domain/model.go</code>、<code>internal/application/service.go</code>、<code>internal/adapters/httpapi/api.go</code>、<code>desktop/src/HubApi.cs</code>、<code>desktop/src/LocalHub.cs</code>、<code>desktop/media/media.js</code>。</li><li><strong>Microsoft WebView2</strong>：<code>learn.microsoft.com/en-us/microsoft-edge/webview2</code>。</li><li><strong>WebRTC</strong>：<code>webrtc.org/getting-started/peer-connections</code>。</li><li><strong>Flutter</strong>：<code>docs.flutter.dev/reference/supported-platforms</code> 与 <code>docs.flutter.dev/platform-integration/platform-channels</code>。</li><li><strong>许可证</strong>：项目仓库已公开，但正式开源许可证选型尚待维护者确认。</li></ul><div class="callout"><strong>建议的下一步：</strong>以真实手机到电脑观看会话为第一条移动端验收切片，不急于承诺全部远程控制模式。</div>
+</section>
+</main>
+
+<footer>
+  <p>OrbiReach | architecture and technology decisions | v0.3.2 / 2026-12-29</p>
+</footer>
+</div>
+
+<button type="button" class="to-top" id="to-top" aria-label="回到顶部" title="回到顶部">
+  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+  <div class="lb-shell">
+    <div class="lb-stage" id="lb-stage" tabindex="0" aria-label="图表查看区域：滚轮缩放、拖拽平移、双击适应窗口"></div>
+    <div class="lb-header">
+      <span class="lb-title" id="lb-title">图表</span>
+      <button class="lb-close" type="button" data-lb="close" aria-label="关闭（Esc）" title="关闭（Esc）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="lb-hint" id="lb-hint" aria-hidden="true">滚轮缩放 · 拖拽平移 · 双击适应窗口 · ← → 切换</div>
+    <div class="lb-toolbar">
+      <div class="lb-tools" role="group" aria-label="图表工具">
+        <button type="button" data-lb="prev" aria-label="上一张图" title="上一张图（←）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" data-lb="next" aria-label="下一张图" title="下一张图（→）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="out" aria-label="缩小" title="缩小（-）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6"/></svg></button>
+        <span class="lb-level" id="lb-level" aria-live="polite">100%</span>
+        <button type="button" data-lb="in" aria-label="放大" title="放大（+）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="fit" aria-label="适应窗口" title="适应窗口"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
+        <button type="button" data-lb="actual" aria-label="原始尺寸 1:1" title="原始尺寸 1:1（0）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><text x="12" y="15.2" text-anchor="middle" font-size="8" font-family="Arial,sans-serif" fill="currentColor" stroke="none">1:1</text></svg></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var bar = document.getElementById('bar');
+  var ctl = document.querySelector('.width-ctl');
+  var btns = ctl ? [].slice.call(ctl.querySelectorAll('button')) : [];
+  var KEY = 'orbireach-architecture-20261229';
+  var MAXW = 1320;
+  var cur = '780';
+
+  function calcContent(v){
+    if (v === 'max') return Math.min(window.innerWidth - 64, MAXW);
+    return Math.min(parseInt(v, 10) || 780, window.innerWidth - 64);
+  }
+
+  function placeToc(cw){
+    var vw = window.innerWidth, pad = vw <= 600 ? 20 : 32;
+    var textLeft = (vw - cw) / 2 + pad;
+    var gap = Math.min(56, Math.max(40, vw * 0.032));
+    var tocW = Math.min(216, Math.max(168, Math.round(vw * 0.15)));
+    tocW = Math.min(tocW, textLeft - gap - 24);
+    if (vw >= 1180 && tocW >= 168 && textLeft - gap - tocW >= 24){
+      root.dataset.toc = 'float';
+      root.style.setProperty('--toc-w', tocW + 'px');
+      root.style.setProperty('--toc-gap', Math.round(gap) + 'px');
+      root.style.setProperty('--toc-left', Math.round(textLeft - gap - tocW) + 'px');
+    } else {
+      root.dataset.toc = 'inline';
+    }
+  }
+
+  function applyWidth(v, save){
+    cur = v;
+    var cw = calcContent(v);
+    root.style.setProperty('--content-w', cw + 'px');
+    btns.forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.w === v ? 'true' : 'false');
+    });
+    placeToc(cw);
+    if (save){ try { localStorage.setItem(KEY, v); } catch(e){} }
+  }
+
+  var saved = '780';
+  try { saved = localStorage.getItem(KEY) || '780'; } catch(e){}
+  applyWidth(saved, false);
+
+  btns.forEach(function(b){
+    b.addEventListener('click', function(){ applyWidth(b.dataset.w, true); });
+  });
+
+  var toc = document.getElementById('toc');
+  var lis = toc ? [].slice.call(toc.querySelectorAll('li')) : [];
+  var h1 = document.querySelector('h1');
+  var toTop = document.getElementById('to-top');
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  if (h1 && !h1.hasAttribute('tabindex')) h1.tabIndex = -1;
+
+  function setActive(id){
+    var activeLi = null;
+    lis.forEach(function(li){
+      var a = li.querySelector('a');
+      var on = !!a && a.getAttribute('href') === '#' + id;
+      li.classList.toggle('active', on);
+      if (a){
+        if (on) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      }
+      if (on) activeLi = li;
+    });
+    // 悬浮目录：把激活项挪到容器可视区中部，避免长目录里高亮跑出视野
+    if (activeLi && toc && root.dataset.toc === 'float'){
+      var mid = activeLi.offsetTop - toc.clientHeight / 2 + activeLi.offsetHeight / 2;
+      toc.scrollTop = Math.max(0, mid);
+    }
+  }
+
+  function jumpTo(hash){
+    var sec = document.getElementById(hash.slice(1));
+    if (!sec) return false;
+    var target = sec.querySelector('h2') || sec;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    try { target.focus({preventScroll: true}); } catch(err){ target.focus(); }
+    if (target.scrollIntoView){
+      target.scrollIntoView({behavior: reduce.matches ? 'auto' : 'smooth', block: 'start'});
+    } else {
+      window.scrollTo(0, target.getBoundingClientRect().top + window.pageYOffset - 32);
+    }
+    setActive(hash.slice(1));
+    try { history.pushState(null, '', hash); } catch(err){}
+    return true;
+  }
+
+  if (toc){
+    toc.addEventListener('click', function(e){
+      var node = e.target;
+      while (node && node !== toc && node.tagName !== 'A') node = node.parentNode;
+      if (!node || node === toc) return;
+      var href = node.getAttribute('href') || '';
+      if (href.charAt(0) !== '#') return;
+      if (jumpTo(href)) e.preventDefault();
+    });
+  }
+
+  function updateBar(){
+    var max = root.scrollHeight - root.clientHeight;
+    bar.style.width = (max > 0 ? (root.scrollTop / max) * 100 : 0) + '%';
+  }
+
+  var topShown = false;
+  function updateTop(){
+    if (!toTop) return;
+    var y = window.pageYOffset || root.scrollTop || 0;
+    if (!topShown && y > 560){ topShown = true; toTop.classList.add('is-visible'); }
+    else if (topShown && y < 400){ topShown = false; toTop.classList.remove('is-visible'); }
+  }
+
+  var ticking = false;
+  function onScroll(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      updateBar();
+      updateTop();
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive: true});
+  updateBar();
+  updateTop();
+
+  if (toTop){
+    toTop.addEventListener('click', function(){
+      window.scrollTo({top: 0, behavior: reduce.matches ? 'auto' : 'smooth'});
+      if (h1){
+        try { h1.focus({preventScroll: true}); } catch(err){ h1.focus(); }
+      }
+      if (location.hash){
+        try { history.replaceState(null, '', location.pathname + location.search); } catch(err){}
+      }
+    });
+  }
+
+  var secs = [].slice.call(document.querySelectorAll('main section'));
+  if (secs.length) setActive(secs[0].id);
+  if ('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) setActive(e.target.id);
+      });
+    }, {rootMargin: '-80px 0px -66% 0px', threshold: 0});
+    secs.forEach(function(s){ io.observe(s); });
+  }
+
+  var rt;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ applyWidth(cur, false); updateBar(); updateTop(); }, 120);
+  });
+})();
+
+/* 图查看器：自动绑定每个 <figure>；滚轮缩放、拖拽平移、双击适应窗口 */
+(function(){
+  var dlg = document.getElementById('lightbox');
+  var stage = document.getElementById('lb-stage');
+  var titleEl = document.getElementById('lb-title');
+  var levelEl = document.getElementById('lb-level');
+  var hintEl = document.getElementById('lb-hint');
+  if (!dlg || !stage || typeof dlg.showModal !== 'function') return;
+
+  var BASE = 680, MIN = 0.3, MAX = 6, EASE = 62;
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  var items = [], cur = 0, opener = null, naturalH = 0, view = null, baked = 1;
+  var target = {s: 1, x: 0, y: 0}, now2 = {s: 1, x: 0, y: 0};
+  var frame = 0, last = 0, hintTimer = 0, drag = null, moved = false;
+
+  function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  [].slice.call(document.querySelectorAll('figure')).forEach(function(fig){
+    var svg = fig.querySelector('svg');
+    if (!svg) return;
+    var cap = fig.querySelector('figcaption');
+    var text = cap ? cap.textContent.replace(/\s+/g, ' ').trim() : '';
+    var i = items.length;
+    items.push({fig: fig, svg: svg, text: text});
+    fig.classList.add('lb-on');
+    fig.tabIndex = 0;
+    fig.setAttribute('role', 'button');
+    fig.setAttribute('aria-label', (text || '图表') + '（点击放大查看）');
+    fig.addEventListener('click', function(){ open(i); });
+    fig.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(i); }
+    });
+  });
+  if (!items.length) return;
+
+  /* 缩放过程走 transform（合成层，不重排）；动画一停就把比例烘进 width，
+     让浏览器按最终尺寸重绘矢量 —— 静止时永远是原生分辨率，放大不虚 */
+  function render(){
+    if (!view) return;
+    var k = now2.s / baked;
+    view.style.transform = 'translate(calc(-50% + ' + now2.x + 'px), calc(-50% + ' + now2.y + 'px)) scale(' + k + ')';
+    levelEl.textContent = Math.round(now2.s * 100) + '%';
+  }
+  function bake(s){
+    if (!view) return;
+    baked = s;
+    view.style.width = Math.max(1, Math.round(BASE * s)) + 'px';
+  }
+  function stop(){
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    last = 0;
+  }
+  function tick(ts){
+    frame = 0;
+    var dt = last ? Math.min(64, ts - last) : 16;
+    last = ts;
+    var k = 1 - Math.exp(-dt / EASE);
+    now2.s += (target.s - now2.s) * k;
+    now2.x += (target.x - now2.x) * k;
+    now2.y += (target.y - now2.y) * k;
+    var done = Math.abs(target.s - now2.s) < target.s * 1e-4
+      && Math.abs(target.x - now2.x) < 0.08 && Math.abs(target.y - now2.y) < 0.08;
+    if (done){
+      now2.s = target.s;
+      now2.x = target.x;
+      now2.y = target.y;
+      last = 0;
+      bake(now2.s);
+    }
+    render();
+    if (!done) frame = requestAnimationFrame(tick);
+  }
+  function settle(){
+    levelEl.textContent = Math.round(target.s * 100) + '%';
+    if (reduce.matches){ stop(); now2 = {s: target.s, x: target.x, y: target.y}; bake(now2.s); render(); return; }
+    if (!frame){ last = 0; frame = requestAnimationFrame(tick); }
+  }
+  function fitState(){
+    if (!naturalH) return {s: 1, x: 0, y: 0};
+    var s = clamp(Math.min((stage.clientWidth - 96) / BASE, (stage.clientHeight - 168) / naturalH, 3), MIN, MAX);
+    return {s: s, x: 0, y: 0};
+  }
+  function fit(immediate){
+    target = fitState();
+    if (immediate || reduce.matches){
+      stop();
+      now2 = {s: target.s, x: 0, y: 0};
+      bake(now2.s);
+      render();
+      levelEl.textContent = Math.round(target.s * 100) + '%';
+      return;
+    }
+    settle();
+  }
+  function actual(){ target = {s: 1, x: 0, y: 0}; settle(); }
+  function zoomAt(factor, px, py){
+    var next = clamp(target.s * factor, MIN, MAX);
+    var ratio = next / target.s;
+    var cx = (px === undefined ? stage.clientWidth / 2 : px) - stage.clientWidth / 2;
+    var cy = (py === undefined ? stage.clientHeight / 2 : py) - stage.clientHeight / 2;
+    target = {s: next, x: cx - (cx - target.x) * ratio, y: cy - (cy - target.y) * ratio};
+    settle();
+  }
+  function onFigure(x, y){
+    if (!view) return false;
+    var r = view.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  function mount(i){
+    var it = items[i];
+    stage.textContent = '';
+    var clone = it.svg.cloneNode(true);
+    clone.removeAttribute('width');
+    clone.removeAttribute('height');
+    clone.removeAttribute('style');
+    stage.appendChild(clone);
+    view = clone;
+    naturalH = clone.getBoundingClientRect().height || 0;
+    titleEl.textContent = it.text || ('图 ' + (i + 1));
+    baked = 1;
+    clone.style.width = BASE + 'px';
+    now2 = {s: 1, x: 0, y: 0};
+    fit(true);
+  }
+  function open(i){
+    cur = i;
+    opener = document.activeElement;
+    if (!dlg.open) dlg.showModal();
+    document.documentElement.style.overflow = 'hidden';
+    mount(i);
+    clearTimeout(hintTimer);
+    hintEl.classList.add('is-visible');
+    hintTimer = setTimeout(function(){ hintEl.classList.remove('is-visible'); }, 2800);
+    var btn = dlg.querySelector('[data-lb="close"]');
+    if (btn) btn.focus();
+  }
+  function cleanup(){
+    stop();
+    endDrag();
+    clearTimeout(hintTimer);
+    hintEl.classList.remove('is-visible');
+    document.documentElement.style.overflow = '';
+    stage.textContent = '';
+    view = null;
+    if (opener && opener.focus) opener.focus();
+  }
+  function close(){
+    cleanup();
+    if (dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function step(d){
+    cur = (cur + d + items.length) % items.length;
+    mount(cur);
+  }
+
+  function closestBtn(node){
+    while (node && node !== dlg){
+      if (node.tagName === 'BUTTON') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  dlg.addEventListener('click', function(e){
+    var btn = closestBtn(e.target);
+    if (!btn) return;
+    var act = btn.getAttribute('data-lb');
+    if (act === 'close') close();
+    else if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'in') zoomAt(1.25);
+    else if (act === 'out') zoomAt(0.8);
+    else if (act === 'fit') fit();
+    else if (act === 'actual') actual();
+  });
+
+  stage.addEventListener('pointerdown', function(e){
+    if (e.button !== 0) return;
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, x0: target.x, y0: target.y};
+    moved = false;
+    if (stage.setPointerCapture) stage.setPointerCapture(e.pointerId);
+    stage.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    target.x = drag.x0 + dx;
+    target.y = drag.y0 + dy;
+    now2.x = target.x;
+    now2.y = target.y;
+    render();
+  });
+  function endDrag(){ drag = null; stage.classList.remove('is-dragging'); }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('lostpointercapture', endDrag);
+  stage.addEventListener('click', function(e){
+    if (moved){ moved = false; return; }
+    if (!onFigure(e.clientX, e.clientY)) close();
+  });
+  stage.addEventListener('dblclick', function(e){
+    if (!onFigure(e.clientX, e.clientY)) return;
+    if (Math.abs(target.s - fitState().s) < 0.02) actual();
+    else fit();
+  });
+  stage.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? stage.clientHeight : 1);
+    var dy = e.deltaY * unit;
+    if (e.shiftKey){
+      target.x -= (e.deltaX * unit) || dy;
+      now2.x = target.x;
+      render();
+      return;
+    }
+    var r = stage.getBoundingClientRect();
+    zoomAt(clamp(Math.exp(-dy * 0.0016), 0.5, 2), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
+
+  dlg.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){ e.preventDefault(); close(); return; }
+    if (e.key === '+' || e.key === '='){ e.preventDefault(); zoomAt(1.25); return; }
+    if (e.key === '-' || e.key === '_'){ e.preventDefault(); zoomAt(0.8); return; }
+    if (e.key === '0'){ e.preventDefault(); actual(); return; }
+    if (e.key === 'ArrowRight'){ e.preventDefault(); step(1); return; }
+    if (e.key === 'ArrowLeft'){ e.preventDefault(); step(-1); }
+  });
+
+  dlg.addEventListener('close', cleanup);
+
+  window.addEventListener('resize', function(){
+    if (dlg.open && naturalH) fit(true);
+  });
+})();
+</script>
+<script>
+/* 代码块增强：<pre data-lang> 自动包成 .code-win（macOS 窗口外壳）→ 离线词法着色（文本零增删）→ 复制三级降级 → 横向滚动可访问性。
+   pre.term 永不参与；手写的静态 .code-win 不会被二次包装。 */
+(function(){
+  var PUNCT = '{}()[];,.:=+-*/%<>!&|?~^';
+  var JS_KEY = {
+    const:1,let:1,var:1,function:1,class:1,extends:1,new:1,this:1,return:1,if:1,else:1,
+    for:1,while:1,do:1,switch:1,case:1,default:1,break:1,continue:1,try:1,catch:1,finally:1,
+    throw:1,typeof:1,instanceof:1,in:1,of:1,delete:1,void:1,async:1,await:1,yield:1,super:1,
+    import:1,export:1,from:1,true:1,false:1,null:1,undefined:1,static:1
+  };
+  var TS_TYPES = {string:1,number:1,boolean:1,void:1,any:1,unknown:1,object:1,null:1,never:1,symbol:1};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var CONN = '\u251c\u2514\u2502\u2500';
+  var DOT = '\u00b7';
+
+  function push(parts, cls, str){
+    if (!str) return;
+    var last = parts.length ? parts[parts.length - 1] : null;
+    if (last && last[0] === cls) last[1] += str;
+    else parts.push([cls, str]);
+  }
+
+  function tokJS(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var j = i + 2;
+        while (j < n && text.charAt(j) !== '\n') j++;
+        push(parts, 'tok-c', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var j2 = i + 2;
+        while (j2 < n && !(text.charAt(j2) === '*' && text.charAt(j2 + 1) === '/')) j2++;
+        j2 = Math.min(n, j2 + 2);
+        push(parts, 'tok-c', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, j3 = i + 1;
+        while (j3 < n){
+          var d = text.charAt(j3);
+          if (d === '\\'){ j3 += 2; continue; }
+          if (d === q){ j3++; break; }
+          j3++;
+        }
+        j3 = Math.min(j3, n);
+        push(parts, 'tok-s', text.slice(i, j3));
+        i = j3; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var j4 = i + 1;
+        while (j4 < n && /[0-9A-Fa-fxX._]/.test(text.charAt(j4))) j4++;
+        push(parts, 'tok-n', text.slice(i, j4));
+        i = j4; continue;
+      }
+      if (/[A-Za-z_$]/.test(c)){
+        var j5 = i + 1;
+        while (j5 < n && /[A-Za-z0-9_$]/.test(text.charAt(j5))) j5++;
+        var word = text.slice(i, j5);
+        var after = text.charAt(j5);
+        var cls = null;
+        if (JS_KEY[word]) cls = 'tok-k';
+        else if (after === '(') cls = 'tok-f';
+        else if (after === ':') cls = 'tok-k';
+        else if (/^[A-Z]/.test(word)) cls = 'tok-t';
+        push(parts, cls, word);
+        i = j5; continue;
+      }
+      if (PUNCT.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokJSON(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '"'){
+        var j = i + 1;
+        while (j < n){
+          var d = text.charAt(j);
+          if (d === '\\'){ j += 2; continue; }
+          if (d === '"'){ j++; break; }
+          j++;
+        }
+        j = Math.min(j, n);
+        var k = j;
+        while (k < n && /\s/.test(text.charAt(k))) k++;
+        push(parts, text.charAt(k) === ':' ? 'tok-k' : 'tok-s', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '-' || (c >= '0' && c <= '9')){
+        var j2 = i + 1;
+        while (j2 < n && /[0-9.eE+\-]/.test(text.charAt(j2))) j2++;
+        push(parts, 'tok-n', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (/[A-Za-z]/.test(c)){
+        var j3 = i + 1;
+        while (j3 < n && /[A-Za-z]/.test(text.charAt(j3))) j3++;
+        var w = text.slice(i, j3);
+        push(parts, (w === 'true' || w === 'false' || w === 'null') ? 'tok-n' : null, w);
+        i = j3; continue;
+      }
+      if ('{}[]:,'.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  /* JSDoc 注释体：@tag 归 tok-t，其余整段 tok-c；只切不改，字符一个不少 */
+  function pushDoc(parts, body){
+    var k = 0;
+    while (k < body.length){
+      var at = body.indexOf('@', k);
+      if (at === -1){ push(parts, 'tok-c', body.slice(k)); return; }
+      if (at > k) push(parts, 'tok-c', body.slice(k, at));
+      var j = at + 1;
+      while (j < body.length && /[A-Za-z]/.test(body.charAt(j))) j++;
+      if (j === at + 1){ push(parts, 'tok-c', '@'); k = j; continue; }   /* 裸 @ 不算标签 */
+      push(parts, 'tok-t', body.slice(at, j));
+      k = j;
+    }
+  }
+
+  /* TS 以 JS 词法为底（关键字 / 函数 / 字符串 / 数字 / 标点齐全），
+     额外把类型词（string/number/…）算关键字、首字母大写算类型、JSDoc 的 @tag 算 tok-t。 */
+  function tokTS(text){
+    var parts = [], i = 0, n = text.length;
+    var P = '{}[]()|?:=><,;+-*/%!&~^.';
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var jl = i + 2;
+        while (jl < n && text.charAt(jl) !== '\n') jl++;
+        push(parts, 'tok-c', text.slice(i, jl));
+        i = jl; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var doc = text.charAt(i + 2) === '*' ? 2 : 1;
+        var end = text.indexOf('*/', i + doc);
+        var bodyEnd = end === -1 ? n : end;
+        var close = end === -1 ? n : end + 2;
+        push(parts, 'tok-c', text.slice(i, i + doc));
+        if (doc === 2) pushDoc(parts, text.slice(i + doc, bodyEnd));
+        else push(parts, 'tok-c', text.slice(i + doc, bodyEnd));
+        if (close > bodyEnd) push(parts, 'tok-c', text.slice(bodyEnd, close));
+        i = close; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, jq = i + 1;
+        while (jq < n){
+          var dq = text.charAt(jq);
+          if (dq === '\\'){ jq += 2; continue; }
+          if (dq === q){ jq++; break; }
+          jq++;
+        }
+        jq = Math.min(jq, n);
+        push(parts, 'tok-s', text.slice(i, jq));
+        i = jq; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var jn = i + 1;
+        while (jn < n && /[0-9A-Fa-fxX._]/.test(text.charAt(jn))) jn++;
+        push(parts, 'tok-n', text.slice(i, jn));
+        i = jn; continue;
+      }
+      if (P.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      if (/[A-Za-z_$]/.test(c)){
+        var jw = i + 1;
+        while (jw < n && /[A-Za-z0-9_$]/.test(text.charAt(jw))) jw++;
+        var w = text.slice(i, jw);
+        var cls = (TS_TYPES[w] || JS_KEY[w]) ? 'tok-k'
+          : (text.charAt(jw) === '(' ? 'tok-f' : (/^[A-Z]/.test(w) ? 'tok-t' : null));
+        push(parts, cls, w);
+        i = jw; continue;
+      }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokTree(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var i = 0, n = line.length;
+      while (i < n && line.charAt(i) === ' '){ i++; }
+      if (i) push(parts, null, line.slice(0, i));
+      while (i < n && CONN.indexOf(line.charAt(i)) !== -1){
+        var j = i;
+        while (j < n && CONN.indexOf(line.charAt(j)) !== -1) j++;
+        push(parts, 'tok-o', line.slice(i, j));
+        i = j;
+        var s = i;
+        while (i < n && line.charAt(i) === ' ') i++;
+        if (i > s) push(parts, null, line.slice(s, i));
+      }
+      if (i < n){
+        var w = i;
+        while (w < n && line.charAt(w) !== ' ' && line.charAt(w) !== '\t') w++;
+        var word = line.slice(i, w);
+        push(parts, word.charAt(word.length - 1) === '/' ? 'tok-k' : null, word);
+        i = w;
+      }
+      var rest = line.slice(i);
+      if (rest){
+        var m = rest.search(CJK);
+        var head = m === -1 ? rest : rest.slice(0, m);
+        var k = 0;
+        while (k < head.length){
+          var idx = head.indexOf(DOT, k);
+          if (idx === -1){ push(parts, null, head.slice(k)); break; }
+          push(parts, null, head.slice(k, idx));
+          push(parts, 'tok-o', DOT);
+          k = idx + 1;
+        }
+        if (m !== -1) push(parts, 'tok-c', rest.slice(m));
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  function tokBash(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var t = line.replace(/^\s+/, '');
+      if (!t){
+        push(parts, null, line);
+      } else if (t.charAt(0) === '#'){
+        push(parts, 'tok-c', line);
+      } else if (/^\s*"/.test(line)){
+        var sub = tokJSON(line);
+        for (var z = 0; z < sub.length; z++) push(parts, sub[z][0], sub[z][1]);
+      } else {
+        var lead = /^\s*/.exec(line)[0];
+        var i = lead.length;
+        var n = line.length;
+        if (lead) push(parts, null, lead);
+        var j = i;
+        while (j < n && line.charAt(j) !== ' ') j++;
+        push(parts, 'tok-f', line.slice(i, j));
+        i = j;
+        while (i < n){
+          var sp = /^\s+/.exec(line.slice(i));
+          if (sp){ push(parts, null, sp[0]); i += sp[0].length; continue; }
+          var k = i;
+          while (k < n && line.charAt(k) !== ' ') k++;
+          var tok = line.slice(i, k);
+          push(parts, /^--?[A-Za-z]/.test(tok) ? 'tok-n' : null, tok);
+          i = k;
+        }
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  var TOKENIZERS = {javascript: tokJS, typescript: tokTS, json: tokJSON, tree: tokTree, bash: tokBash};
+
+  /* 语言白名单：别名归一到五类；未识别 / plain / text 一律 text（不写 span，但照常给 mac 栏与复制） */
+  var LANG_ALIAS = {
+    tree: 'tree',
+    typescript: 'typescript', ts: 'typescript', tsx: 'typescript',
+    javascript: 'javascript', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    json: 'json',
+    bash: 'bash', sh: 'bash', shell: 'bash', zsh: 'bash'
+  };
+
+  function normLang(raw){
+    var key = String(raw === null || raw === undefined ? '' : raw)
+      .toLowerCase().replace(/^\s+|\s+$/g, '');
+    return LANG_ALIAS[key] || 'text';
+  }
+
+  function mk(tag, cls){
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  /* 把 <pre data-lang="…"><code>…</code></pre> 包成 .code-win。
+     跳过：pre.term、已在 .code-win 内、没有 <code> 的 pre。 */
+  function wrapPre(pre){
+    if (!pre || pre.classList.contains('term')) return null;
+    if (pre.closest && pre.closest('.code-win')) return null;
+    if (!pre.querySelector('code')) return null;
+    var parent = pre.parentNode;
+    if (!parent) return null;
+
+    var lang = normLang(pre.getAttribute('data-lang'));
+    pre.setAttribute('data-lang', lang);
+
+    var win = mk('div', 'code-win');
+    win.setAttribute('data-lang', lang);
+
+    var bar = mk('div', 'cw-bar');
+    var dots = mk('span', 'cw-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.appendChild(mk('i')); dots.appendChild(mk('i')); dots.appendChild(mk('i'));
+    var langEl = mk('span', 'cw-lang');
+    langEl.textContent = lang;
+    var btn = mk('button', 'cw-copy');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('aria-label', '复制代码（' + lang + '）');
+    btn.hidden = true;   /* 无 JS 或高亮失败时保持隐藏 */
+    var label = mk('span');
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = '复制';
+    btn.appendChild(label);
+    var status = mk('span', 'cw-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    bar.appendChild(dots);
+    bar.appendChild(langEl);
+    bar.appendChild(btn);
+    bar.appendChild(status);
+    win.appendChild(bar);
+
+    /* 先插壳占位、再把 pre 搬进去：全程不显式摘除节点，位置不丢 */
+    parent.insertBefore(win, pre);
+    win.appendChild(pre);
+    return win;
+  }
+
+  function buildFrag(parts){
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < parts.length; i++){
+      var cls = parts[i][0], txt = parts[i][1];
+      if (cls){
+        var sp = document.createElement('span');
+        sp.className = cls;
+        sp.appendChild(document.createTextNode(txt));
+        frag.appendChild(sp);
+      } else {
+        frag.appendChild(document.createTextNode(txt));
+      }
+    }
+    return frag;
+  }
+
+  /* 着色：先算 parts → join 必须等于原文 → 再替换 → 替换后复查 textContent。
+     任何一步不成立都回滚，并让复制按钮保持 hidden（调用方拿不到 true 就不 initCopy）。 */
+  function ensureHighlight(win, code){
+    var lang = normLang(win.getAttribute('data-lang'));
+    var fn = TOKENIZERS[lang];
+    if (!fn) return true;                 /* text / 未识别：不写 span，照常显示 mac 栏与复制 */
+    var src = code.textContent;
+    if (!src) return true;
+    var parts = null;
+    try { parts = fn(src); } catch (err){ parts = null; }
+    if (!parts || !parts.length) return false;
+    var joined = '';
+    for (var p = 0; p < parts.length; p++) joined += parts[p][1];
+    if (joined !== src) return false;
+    try {
+      var frag = buildFrag(parts);
+      code.textContent = '';
+      code.appendChild(frag);
+    } catch (err2){
+      code.textContent = src;
+      return false;
+    }
+    if (code.textContent !== src){ code.textContent = src; return false; }
+    code.setAttribute('data-hl', '1');
+    return true;
+  }
+
+  function selectCode(code){
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      if (sel){ sel.removeAllRanges(); sel.addRange(range); }
+    } catch (err){}
+  }
+
+  /* 二级降级：隐藏 textarea + execCommand('copy')，用完即删、焦点还原 */
+  function legacyCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0';
+    document.body.appendChild(ta);
+    var ok = false;
+    var active = document.activeElement;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (err){ ok = false; }
+    if (ta.parentNode) ta.parentNode.removeChild(ta);
+    if (active && active.focus){
+      try { active.focus({preventScroll: true}); } catch (err2){ try { active.focus(); } catch (err3){} }
+    }
+    return ok;
+  }
+
+  function initCopy(btn, win, code){
+    var lang = win.getAttribute('data-lang') || 'code';
+    var span = btn.querySelector('span[aria-hidden]');
+    var status = win.querySelector('.cw-status');
+
+    function announce(msg){
+      if (!status) return;
+      status.textContent = '';
+      requestAnimationFrame(function(){ status.textContent = msg; });
+    }
+    function revert(delay){
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){
+        if (span) span.textContent = '复制';
+        delete btn.dataset.state;
+      }, delay);
+    }
+    function success(){
+      clearTimeout(btn._t);
+      btn.dataset.state = 'ok';
+      if (span) span.textContent = '已复制';
+      revert(1400);
+      announce('已复制 ' + lang + ' 代码');
+    }
+    function failure(){
+      selectCode(code);
+      clearTimeout(btn._t);
+      btn.dataset.state = 'err';
+      if (span) span.textContent = '已选中 · 按 Ctrl/⌘+C';
+      revert(2600);
+      announce('复制失败，已选中代码，请按 Ctrl 或 Command 加 C');
+    }
+
+    btn.addEventListener('click', function(){
+      clearTimeout(btn._t);
+      var text = code.textContent;     /* 原文：不 trim、不用 innerText */
+      var settled = false;
+      function done(ok){ if (settled) return; settled = true; if (ok) success(); else failure(); }
+      function fallback(){ if (settled) return; settled = true; if (legacyCopy(text)) success(); else failure(); }
+
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext){
+        /* 2s 超时兜底：某些环境 writeText 既不 resolve 也不 reject */
+        var guard = setTimeout(function(){ clearTimeout(guard); fallback(); }, 2000);
+        try {
+          navigator.clipboard.writeText(text).then(
+            function(){ clearTimeout(guard); done(true); },
+            function(){ clearTimeout(guard); fallback(); }
+          );
+        } catch (err){ clearTimeout(guard); fallback(); }
+      } else {
+        fallback();
+      }
+    });
+
+    btn.removeAttribute('hidden');
+  }
+
+  /* 1) 先包装所有 <pre data-lang>；手写的静态 .code-win 不在选择器内，不会被二次包装 */
+  var pres = [].slice.call(document.querySelectorAll('pre[data-lang]'));
+  for (var pi = 0; pi < pres.length; pi++) wrapPre(pres[pi]);
+
+  /* 2) 统一初始化：新包装的与静态 .code-win 走同一条路径 */
+  var wins = [].slice.call(document.querySelectorAll('.code-win'));
+  for (var wi = 0; wi < wins.length; wi++){
+    (function(win){
+      var code = win.querySelector('pre code');
+      if (!code) return;
+      if (!ensureHighlight(win, code)) return;   /* 回滚过：保持复制按钮 hidden */
+      var btn = win.querySelector('.cw-copy');
+      if (btn) initCopy(btn, win, code);
+    })(wins[wi]);
+  }
+
+  /* 横向滚动可访问性：只有真的能横向滚的 pre 才进 Tab 序 */
+  var overTimer = 0;
+  function syncOverflow(){
+    for (var i = 0; i < wins.length; i++){
+      var win = wins[i];
+      var pre = win.querySelector('pre');
+      if (!pre) continue;
+      var scrollable = pre.scrollWidth > pre.clientWidth + 1;
+      if (scrollable){
+        if (pre.getAttribute('tabindex') !== '0'){
+          pre.setAttribute('tabindex', '0');
+          pre.setAttribute('aria-label', (win.getAttribute('data-lang') || '代码') + ' 代码示例，可横向滚动');
+        }
+      } else if (pre.hasAttribute('tabindex')){
+        pre.removeAttribute('tabindex');
+        pre.removeAttribute('aria-label');
+      }
+    }
+  }
+  function queueSync(){
+    clearTimeout(overTimer);
+    overTimer = setTimeout(syncOverflow, 150);
+  }
+  syncOverflow();
+  if (window.ResizeObserver){
+    try {
+      var ro = new ResizeObserver(queueSync);
+      for (var r = 0; r < wins.length; r++){
+        var preR = wins[r].querySelector('pre');
+        if (preR) ro.observe(preR);
+      }
+    } catch (err4){}
+  }
+  window.addEventListener('resize', queueSync);
+  window.addEventListener('load', function(){ syncOverflow(); });
+})();
+</script>
+</body>
+</html>
