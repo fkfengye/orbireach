@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"testing"
 	"time"
+	"universalremote/internal/adapters/identitytls"
 	"universalremote/internal/domain"
 )
 
@@ -79,7 +80,27 @@ func TestP256EnrollmentCSRAloneDoesNotAuthenticate(t *testing.T) {
 		if e != nil || !state.HandshakeComplete || len(state.VerifiedChains) == 0 || len(state.PeerCertificates) != 1 {
 			t.Fatal("TLS proof failed", e)
 		}
-		d, e := registry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, state.PeerCertificates[0].RawSubjectPublicKeyInfo, login.Device.Name)
+		proof, e := identitytls.VerifyClientState(state, ca.roots, now)
+		if e != nil || proof.Fingerprint() != request.Fingerprint {
+			t.Fatal("TLS identity adapter", e)
+		}
+		for _, invalid := range []tls.ConnectionState{
+			{},
+			func() tls.ConnectionState { v := state; v.DidResume = true; return v }(),
+			func() tls.ConnectionState { v := state; v.VerifiedChains = nil; return v }(),
+			func() tls.ConnectionState { v := state; v.Version = tls.VersionTLS11; return v }(),
+		} {
+			if _, e = identitytls.VerifyClientState(invalid, ca.roots, now); !errors.Is(e, ErrUnauthorized) {
+				t.Fatal("invalid TLS state accepted", e)
+			}
+		}
+		if _, e = identitytls.VerifyClientState(state, x509.NewCertPool(), now); !errors.Is(e, ErrUnauthorized) {
+			t.Fatal("untrusted issuer accepted", e)
+		}
+		if _, e = identitytls.VerifyClientState(state, ca.roots, now.Add(time.Hour)); !errors.Is(e, ErrUnauthorized) {
+			t.Fatal("expired TLS identity accepted", e)
+		}
+		d, e := registry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, proof.PublicKeyDER(), login.Device.Name)
 		if e != nil || d.ID != request.Fingerprint {
 			t.Fatal("verified leaf not matching request", e)
 		}

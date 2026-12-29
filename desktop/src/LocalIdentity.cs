@@ -61,6 +61,30 @@ namespace RemoteLink {
     }
    }
   }
+  // Associates a public DER certificate with the same user-scoped CNG key.
+  // Does NOT establish issuer trust, create a session, import a PFX, or
+  // add anything to the Windows certificate stores. Caller disposes the
+  // resulting certificate; the transport must validate certificate policy.
+  internal X509Certificate2 OpenTlsCertificate(byte[] certificateDer,string expectedFingerprint){
+   if(certificateDer==null||certificateDer.Length==0||certificateDer.Length>8192||
+      X509Certificate2.GetCertContentType(certificateDer)!=X509ContentType.Cert)
+    throw new CryptographicException("Expected a bounded public DER certificate.");
+   using(var key=CngKey.Open(keyName,Provider,CngKeyOpenOptions.UserKey)){
+    var identity=Describe(key);
+    if(!String.Equals(identity.Fingerprint,expectedFingerprint,StringComparison.Ordinal))
+     throw new CryptographicException("Displayed identity no longer matches the local key.");
+    using(var leaf=new X509Certificate2(certificateDer))
+    using(var signer=new ECDsaCng(key)){
+     var raw=leaf.RawData;
+     if(leaf.HasPrivateKey||raw.Length!=certificateDer.Length)
+      throw new CryptographicException("Certificate is not a canonical public DER certificate.");
+     for(int i=0;i<raw.Length;i++)if(raw[i]!=certificateDer[i])
+      throw new CryptographicException("Certificate contains unexpected data.");
+     // Framework checks that the certificate public key matches the signer.
+     return leaf.CopyWithPrivateKey(signer);
+    }
+   }
+  }
   static LocalDeviceIdentity Describe(CngKey key){
    if(!key.Algorithm.Equals(CngAlgorithm.ECDsaP256)||key.IsMachineKey||key.IsEphemeral||
       key.ExportPolicy!=CngExportPolicies.None||key.KeyUsage!=CngKeyUsages.Signing)

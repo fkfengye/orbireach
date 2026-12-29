@@ -72,6 +72,15 @@ Build the separate development preview with
 overwriting an existing running development client. Use `-OutputName
 dist-v0.4.0-dev-consent` for the subsequent local enrollment/consent preview.
 
+Windows CNG and Go now complete a real mutual TLS 1.2 handshake in an
+isolated loopback test, using disposable keys and an in-memory test CA.
+The separate TLS identity adapter rejects invalid or unverified states;
+the test hands its public identity to the existing consent gate. This is
+not a production issuer, live remote authentication endpoint or physical
+two-device proof. Run `desktop/test-windows-tls.ps1`; see the [Windows TLS
+verification and two-device acceptance card](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-Windows-mTLS.md).
+Use `-OutputName dist-v0.4.0-dev-authlab` for the separate development build.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.
