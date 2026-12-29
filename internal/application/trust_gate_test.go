@@ -40,16 +40,12 @@ func TestTrustGateMutualApprovalAndCurrentConsent(t *testing.T) {
 	if _, err := s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("unpaired request", err)
 	}
-	if err := s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	proposal := beginAndApprove(t, s, a, b)
 	if _, err := s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("one-sided approval", err)
 	}
-	if err := s.approvePair(c.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.approvePair(b.Token, a.Device.ID); err != nil {
+	_ = beginAndApprove(t, s, c, a)
+	if err := s.decidePairing(b.Token, proposal.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	ss, err := s.Request(a.Token, b.Device.ID)
@@ -86,9 +82,7 @@ func TestTrustGateMutualApprovalAndCurrentConsent(t *testing.T) {
 	if _, err = s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("revoked request", err)
 	}
-	if err = s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	_ = beginAndApprove(t, s, a, b)
 	if _, err = s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("stale vote restored trust", err)
 	}
@@ -109,26 +103,22 @@ func TestTrustGateRejectsMissingBindingAndExpiredVote(t *testing.T) {
 	if err = s.bindVerifiedIdentity(a.Token, s.devices[b.Device.ID].identityID); !errors.Is(err, ErrConflict) {
 		t.Fatal("identity rebound", err)
 	}
-	if err = s.approvePair(unverified.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
+	if _, err = s.beginPairing(unverified.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if err = s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	expired := beginAndApprove(t, s, a, b)
 	for i := 0; i < 4; i++ {
 		*n = n.Add(25 * time.Second)
 		s.Poll(a.Token)
 		s.Poll(b.Token)
 	}
-	if err = s.approvePair(b.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
+	if err = s.decidePairing(b.Token, expired.ID, true); !errors.Is(err, ErrNotFound) {
+		t.Fatal("expired proposal accepted", err)
 	}
 	if r.Trusted(s.devices[a.Device.ID].identityID, s.devices[b.Device.ID].identityID) {
 		t.Fatal("expired vote used")
 	}
-	if err = s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	mutuallyApprove(t, s, a, b)
 	if err = s.Logout(a.Token); err != nil {
 		t.Fatal(err)
 	}
@@ -143,12 +133,7 @@ func TestTrustGateRejectsMissingBindingAndExpiredVote(t *testing.T) {
 
 func TestTrustGateFailsClosedOnStorageFailure(t *testing.T) {
 	s, r, _, a, b, _ := trustedTestService(t)
-	if err := s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.approvePair(b.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	mutuallyApprove(t, s, a, b)
 	ss, err := s.Request(a.Token, b.Device.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -171,12 +156,7 @@ func TestTrustGateFailsClosedOnStorageFailure(t *testing.T) {
 func TestTrustGateRestartPreservesPairNotSession(t *testing.T) {
 	s, r, n, a, b, _ := trustedTestService(t)
 	aID, bID := s.devices[a.Device.ID].identityID, s.devices[b.Device.ID].identityID
-	if err := s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.approvePair(b.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	mutuallyApprove(t, s, a, b)
 	old, err := s.Request(a.Token, b.Device.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -240,12 +220,7 @@ func TestTrustGateNilRegistryDoesNotFallBack(t *testing.T) {
 func TestTrustGateOfflineRevocation(t *testing.T) {
 	s, _, _, a, b, _ := trustedTestService(t)
 	bID := s.devices[b.Device.ID].identityID
-	if err := s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.approvePair(b.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	mutuallyApprove(t, s, a, b)
 	if err := s.Logout(b.Token); err != nil {
 		t.Fatal(err)
 	}
@@ -261,5 +236,24 @@ func TestTrustGateOfflineRevocation(t *testing.T) {
 	}
 	if _, err = s.Request(a.Token, fresh.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("offline revoke did not prevent reconnect", err)
+	}
+}
+
+func beginAndApprove(t *testing.T, s *Service, a, b Credentials) pairingProposal {
+	t.Helper()
+	p, err := s.beginPairing(a.Token, b.Device.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.decidePairing(a.Token, p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+func mutuallyApprove(t *testing.T, s *Service, a, b Credentials) {
+	t.Helper()
+	p := beginAndApprove(t, s, a, b)
+	if err := s.decidePairing(b.Token, p.ID, true); err != nil {
+		t.Fatal(err)
 	}
 }

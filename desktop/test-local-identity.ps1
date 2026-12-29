@@ -19,12 +19,13 @@ Get-Content -LiteralPath $report
 if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $report -Pattern '^FAIL')){throw 'identity probe failed'}
 
 $env:ORBIREACH_TEST_PUBLIC_DER=$der
+$env:ORBIREACH_TEST_CSR=Join-Path $out "test-enrollment.csr"
 $env:ORBIREACH_TEST_FINGERPRINT=((Get-Content -LiteralPath $report | Where-Object {$_ -match '^FINGERPRINT '}) -replace '^FINGERPRINT ','')
-go test -count=1 -v ./internal/domain ./internal/adapters/persistence -run 'TestP256PublicFingerprint|TestWindowsCNGFingerprintInterop|TestWindowsCNGCatalogV2Interop'
+go test -count=1 -v ./internal/domain ./internal/adapters/persistence -run 'TestP256PublicFingerprint|TestWindowsCNGFingerprintInterop|TestWindowsCNGCatalogV2Interop|TestEnrollmentRequestStrictPublicValidation|TestWindowsCNGEnrollmentRequestInterop'
 if($LASTEXITCODE -ne 0){throw 'fingerprint interop failed'}
 
 $uiExe=Join-Path $out 'IdentityDialogProbe.exe'
-$files=@('desktop/tests/IdentityDialogProbe.cs','desktop/src/LocalIdentity.cs','desktop/src/IdentityDialog.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('desktop/tests/IdentityDialogProbe.cs','desktop/src/LocalIdentity.cs','desktop/src/IdentityDialog.cs','desktop/src/PairingConsentDialog.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$uiExe) /win32manifest:desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll $files
 if($LASTEXITCODE -ne 0){throw 'identity dialog compile failed'}
 Copy-Item -LiteralPath 'desktop/assets/RemoteLink.exe.config' -Destination ($uiExe+'.config')

@@ -60,11 +60,17 @@ Identity catalog V2 now preserves legacy device IDs and trust/revocation
 timestamps while tagging the public-key algorithm. Migration retains the
 original bytes in a backup marker, validates the new primary, and refuses
 rollback or ambiguous JSON. See [catalog V2 design and verification](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-catalog-v2.md).
+The local identity UI can explicitly export a standard PKCS#10 request;
+Go validates its public signature/identity without treating it as login.
+The isolated pairing flow now uses a unique expiring proposal with separate
+confirmations and a native confirmation component. See [enrollment and
+consent record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-enrollment-consent.md).
 Build the separate development preview with
 `desktop/build-v0.4.0-dev.ps1` and run
 `desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged. Use
 `-OutputName dist-v0.4.0-dev-v2` to create a separate V2 preview without
-overwriting an existing running development client.
+overwriting an existing running development client. Use `-OutputName
+dist-v0.4.0-dev-consent` for the subsequent local enrollment/consent preview.
 
 ## Roadmap
 

@@ -155,12 +155,7 @@ func TestStandardTLSProofAndTrustGateLab(t *testing.T) {
 	if _, err = s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("TLS possession alone granted access", err)
 	}
-	if err = s.approvePair(a.Token, b.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.approvePair(b.Token, a.Device.ID); err != nil {
-		t.Fatal(err)
-	}
+	mutuallyApprove(t, s, a, b)
 	ss, err := s.Request(a.Token, b.Device.ID)
 	if err != nil || ss.State != domain.Requested {
 		t.Fatal(ss, err)

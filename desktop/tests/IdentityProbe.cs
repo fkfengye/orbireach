@@ -69,6 +69,11 @@ internal static class IdentityProbe {
    using(var bad=CngKey.Create(CngAlgorithm.ECDsaP256,wrong,badParams)){}
    bool rejected=false;try{new WindowsCngIdentityStore(wrong).Read();}catch(CryptographicException){rejected=true;}
    Check(rejected,"existing incompatible exportable key rejected without overwriting");
+   var request=store.CreateEnrollmentRequest(item.Fingerprint);
+   Check(request.Length>0&&request.Length<4096,"CNG creates standard public certificate request");
+   bool mismatch=false;try{store.CreateEnrollmentRequest(new string('0',64));}catch(CryptographicException){mismatch=true;}
+   Check(mismatch,"certificate request rejects stale or wrong displayed identity");
+   File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(args[1]),"test-enrollment.csr"),request);
    File.WriteAllBytes(args[1],item.PublicKeyDer());
    results.Add("FINGERPRINT "+item.Fingerprint);
   }catch(Exception e){results.Add("FAIL "+e);code=1;}

@@ -34,7 +34,7 @@ func (s *Service) expire() {
 			}
 		}
 	}
-	s.prunePairVotes()
+	s.prunePairProposals()
 	for id, ss := range s.sessions {
 		if s.trust != nil && ss.State != domain.Closed && !s.canView(s.devices[ss.Viewer], s.devices[ss.Host]) {
 			s.close(ss, "device trust revoked or unavailable")

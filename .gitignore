@@ -20,6 +20,7 @@ desktop/vendor/*
 *.v1-backup
 .identity-*.tmp
 # Credentials and local settings
+*.csr
 *.pfx
 *.key
 *.pem

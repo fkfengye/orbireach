@@ -1,5 +1,6 @@
 using System;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 namespace RemoteLink {
  // Only public information can leave the platform identity store.
@@ -21,7 +22,10 @@ namespace RemoteLink {
  }
  // Windows user-scoped software CNG provider. No files, private-key export,
  // machine-wide key, background enrollment or network operations.
- internal sealed class WindowsCngIdentityStore:ILocalIdentityStore {
+ internal interface IEnrollmentRequestSource {
+  byte[] CreateEnrollmentRequest(string expectedFingerprint);
+ }
+ internal sealed class WindowsCngIdentityStore:ILocalIdentityStore,IEnrollmentRequestSource {
   const string AppKeyName="OrbiReach.LocalIdentity.P256.v1";
   static readonly CngProvider Provider=CngProvider.MicrosoftSoftwareKeyStorageProvider;
   readonly string keyName;
@@ -43,6 +47,19 @@ namespace RemoteLink {
    // No OverwriteExistingKey flag: another process creating the key wins,
    // and a failed creation is surfaced, never silently replaced.
    using(var key=CngKey.Create(CngAlgorithm.ECDsaP256,keyName,options))return Describe(key);
+  }
+  // Explicit local action only. A fixed PKCS#10 request is not a login
+  // credential; no arbitrary message/signature API or network is provided.
+  public byte[] CreateEnrollmentRequest(string expectedFingerprint){
+   using(var key=CngKey.Open(keyName,Provider,CngKeyOpenOptions.UserKey)){
+    var identity=Describe(key);
+    if(!String.Equals(identity.Fingerprint,expectedFingerprint,StringComparison.Ordinal))
+     throw new CryptographicException("Displayed identity no longer matches the local key.");
+    using(var signer=new ECDsaCng(key)){
+     var request=new CertificateRequest("CN=OrbiReach Device Enrollment",signer,HashAlgorithmName.SHA256);
+     return request.CreateSigningRequest();
+    }
+   }
   }
   static LocalDeviceIdentity Describe(CngKey key){
    if(!key.Algorithm.Equals(CngAlgorithm.ECDsaP256)||key.IsMachineKey||key.IsEphemeral||

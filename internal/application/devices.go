@@ -94,7 +94,7 @@ func (s *Service) Logout(token string) error {
 	id := d.device.ID
 	delete(s.tokens, d.tokenHash)
 	delete(s.devices, id)
-	s.prunePairVotes()
+	s.prunePairProposals()
 	for _, ss := range s.sessions {
 		if ss.State != domain.Closed && ss.Participant(id) {
 			s.close(ss, "logged out")
