@@ -52,6 +52,10 @@ Neither path is exposed by the legacy HTTP preview. Production platform key
 custody, trusted enrollment, and native pairing approval remain pending. See
 [the P0 progress record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-progress.md)
 and [the P0-C trust-gate record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-trust-gate.md).
+Windows now has a local-only identity dialog with explicit creation of a
+user-scoped, signing-only, non-exportable CNG P-256 key. Its public SPKI
+fingerprint is interoperable with Go; it does not grant or authenticate any
+remote session. See [Windows identity ADR and verification](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-Windows-identity.md).
 Build the separate development preview with
 `desktop/build-v0.4.0-dev.ps1` and run
 `desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged.

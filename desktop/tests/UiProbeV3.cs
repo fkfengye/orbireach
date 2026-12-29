@@ -16,6 +16,7 @@ class UiProbeV3 {
    try{
     await Wait(()=>Walk(f).OfType<Label>().Any(x=>x.Text.Contains("已连接设备组"))&&Walk(f).OfType<ListView>().First().Items.Count==1,"online native workstation");
     Capture(f,"01-overview.png");Check(true,"default window rendered");
+    Check(Walk(f).OfType<Button>().Any(x=>x.Text=="本机身份"),"native local identity navigation is visible");
     var type=f.GetType();var flag=BindingFlags.Instance|BindingFlags.NonPublic;
     // Only the dedicated, disposable probe instance's in-memory group is accessed.
     var owner=(HubApi)type.GetField("api",flag).GetValue(f);
