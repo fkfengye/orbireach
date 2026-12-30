@@ -107,6 +107,15 @@ or installing any certificate. The separate enrollment approval view is
 tested but not connected to a real issuer. See [native Certificate Center](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-certificate-center.md).
 Use `-OutputName dist-v0.4.0-dev-certcenter` and keep the entire directory.
 
+The native viewer/sharing windows now enforce a local fail-closed session
+budget: fresh matching signaling snapshots are required within five seconds,
+absolute accepted deadlines cannot be extended by later snapshots, and the
+embedded media adapter independently releases resources when renewal stops.
+The synthetic WebRTC self-test covers controlled loss at both boundaries.
+See [session safety and silent-loss verification](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-session-watchdog.md).
+Use `-OutputName dist-v0.4.0-dev-watchdog2`; run `desktop/test-session-safety.ps1`.
+Physical-device capture and outages remain unverified.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.

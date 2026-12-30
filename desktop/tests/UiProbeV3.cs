@@ -43,6 +43,17 @@ class UiProbeV3 {
     Check(target.Text==test.Identity.device.id,"device selection populates full ID");
     Capture(f,"02-two-test-devices.png");f.Size=f.MinimumSize;await Task.Delay(250);
     Capture(f,"03-minimum-window.png");Check(true,"minimum window rendered");
+    var request=await test.Request(owner.Identity.device.id);
+    await Wait(()=>{var current=(Session)type.GetField("active",flag).GetValue(f);return current!=null&&current.id==request.id;},"native invitation visible with local authorization lease");
+    Walk(f).OfType<Button>().Single(x=>x.Text=="拒绝").PerformClick();
+    await Wait(()=>type.GetField("active",flag).GetValue(f)==null,"local decline clears invitation immediately");
+    bool ended=false;
+    for(int n=0;n<20&&!ended;n++){
+     ended=(await test.Poll()).sessions.Any(x=>x.id==request.id&&x.state=="closed");if(!ended)await Task.Delay(150);
+    }
+    Check(ended,"local decline closes the exact test request");
+    await Task.Delay(1200);Check(type.GetField("active",flag).GetValue(f)==null,"closed invitation does not reappear on later polls");
+
     Environment.ExitCode=0;
    }catch(Exception ex){report.Add("FAIL "+ex.ToString());Environment.ExitCode=1;}
    finally{if(test!=null)test.Dispose();File.WriteAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui-v3-results.txt"),report.ToArray());f.Close();}

@@ -13,6 +13,9 @@ namespace RemoteLink {
   HubApi api;
   string groupKey;
   Session active;
+  SessionSafetyLease safety;
+  readonly HashSet<string> retiredSessions=new HashSet<string>();
+  readonly Timer safetyClock=new Timer(){Interval=200};
   MediaWindow media;
   readonly Timer poll=new Timer(){Interval=850};
   bool ticking=false,ending=false,closing=false,started=false,layoutReady=false;
@@ -31,6 +34,7 @@ namespace RemoteLink {
    SuspendLayout();AutoScaleDimensions=new SizeF(96F,96F);AutoScaleMode=AutoScaleMode.Dpi;joinAddress=address;joinKey=key;joinName=name;
    Text="远程联接 · RemoteLink Windows 客户端 v0.4.0-dev";Size=new Size(1240,792);MinimumSize=new Size(1060,740);StartPosition=FormStartPosition.CenterScreen;BackColor=Pale;Font=new Font("Microsoft YaHei UI",9.5F);DoubleBuffered=true; try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
    Construct();ResumeLayout(true);poll.Tick+=async (s,e)=>await Tick();
+   safetyClock.Tick+=(s,e)=>{if(active!=null&&(safety==null||safety.Remaining()<=0))CloseLater("会话授权已失效或信令失联，已停止本地画面",true);else if(active!=null&&safety!=null&&safety.AuthorizationSeconds<=15){sessionNote.Text=(safety.Phase=="accepted"? "当次观看授权剩余 ": "当前申请剩余 ")+safety.AuthorizationSeconds+" 秒，到期需重新申请。";}};safetyClock.Start();
    Shown+=async (s,e)=>{if(started)return;started=true;await StartClient();};
    FormClosing+=(s,e)=>CloseClient();
   }
@@ -114,7 +118,7 @@ namespace RemoteLink {
    invitation=new RoundedCard(){Surface=Design.AccentSoft,Outline=Color.FromArgb(216,222,255),Radius=11};At(pane,invitation,23,177,285,92);invitation.Visible=false;
    LabelAt(invitation,incomingTitle,"收到共享邀请",12,7,260,30,10,Ink,true);
    StyleButton(accept,"允许观看",true);At(invitation,accept,12,45,115,34);accept.Click+=async(s,e)=>await Accept();
-   StyleButton(decline,"拒绝");At(invitation,decline,137,45,90,34);decline.Click+=async(s,e)=>{if(active!=null){try{await api.Decide(active.id,false);}catch{}await End("已拒绝邀请",false);}};
+   StyleButton(decline,"拒绝");At(invitation,decline,137,45,90,34);decline.Click+=async(s,e)=>{if(active!=null){var request=active;var current=api;await End("已拒绝请求",false);try{if(current!=null)await current.Decide(request.id,false);}catch{}}};
    StyleButton(end,"结束会话");var stop=(SoftButton)end;stop.IconName="stop";stop.TextColor=Design.Danger;stop.BorderColor=Color.FromArgb(246,215,222);At(pane,end,23,285,142,40);end.Enabled=false;end.Click+=async(s,e)=>await End("会话已结束");
    At(pane,steps,23,167,270,57);
    secureHint=Caption("始终由目标端明确授权",8.5f,Muted);At(pane,secureHint,23,330,260,26);
@@ -149,7 +153,7 @@ namespace RemoteLink {
    DpiChanged+=(s,e)=>{if(IsHandleCreated)BeginInvoke(new Action(()=>arrange()));};
   }
   void SetStatus(string msg){status.Text=msg;}
-  void ReadyUi(){bool ok=api!=null&&api.Identity!=null;copyId.Enabled=ok;connect.Enabled=ok&&active==null;second.Enabled=ok;groupButton.Enabled=ok;front();}
+  void ReadyUi(){bool ok=api!=null&&api.Identity!=null;copyId.Enabled=ok;connect.Enabled=ok&&active==null&&!ending&&retiredSessions.Count<1024;second.Enabled=ok;groupButton.Enabled=ok;front();}
   void front(){bool up=api!=null&&api.Identity!=null;online.Text=up?"已连接设备组 · 在线":"未连接";online.ForeColor=up?Design.Green:Muted;online.Dot=online.ForeColor;online.Chip=up?Design.GreenSoft:Color.FromArgb(232,236,244);online.Invalidate();}
   async Task StartClient(){
    try{
@@ -171,64 +175,81 @@ namespace RemoteLink {
    devices.BeginUpdate();devices.Items.Clear();foreach(var d in rows){var item=new ListViewItem(d.name+(d.id==api.Identity.device.id?"（本机）":""));item.SubItems.Add("在线");item.SubItems.Add(d.canShare?"可共享邀请":"仅观看端");item.Tag=d;item.ToolTipText=d.name+" · "+d.id;devices.Items.Add(item);if(d.id==selection)item.Selected=true;}devices.EndUpdate();
   }
   string PeerName(string id){Device d;return known.TryGetValue(id,out d)?d.name:id.Substring(0,Math.Min(8,id.Length));}
-  void SetSession(string title,string note){sessionState.Text=title;sessionNote.Text=note;invitation.Visible=false;end.Visible=true;secureHint.Visible=true;steps.Visible=true;steps.Stage=active==null?0:active.state=="requested"?1:2;end.Enabled=active!=null;connect.Enabled=api!=null&&api.Identity!=null&&active==null;}
+  void SetSession(string title,string note){sessionState.Text=title;sessionNote.Text=note;invitation.Visible=false;end.Visible=true;secureHint.Visible=true;steps.Visible=true;steps.Stage=active==null?0:active.state=="requested"?1:2;end.Enabled=active!=null;connect.Enabled=api!=null&&api.Identity!=null&&active==null&&!ending&&retiredSessions.Count<1024;}
+  bool BeginSafety(Session s,long started){
+   if(s==null||retiredSessions.Contains(s.id)||retiredSessions.Count>=1024)return false;
+   try{var candidate=new SessionSafetyLease(s,started);if(candidate.Remaining()<=0){retiredSessions.Add(s.id);return false;}safety=candidate;return true;}catch(Exception){return false;}
+  }
   void Adopt(Session s){active=s;SetSession(s.state=="requested"?"等待授权":"会话已授权",s.state=="requested"?"等待对方确认，尚无共享画面。":"只读观看 · 可随时结束");}
-  void Incoming(Session s){active=s;SetSession("收到观看邀请","目标设备提出一次只读观看请求。");incomingTitle.Text=PeerName(s.viewer)+" 请求观看你的画面";invitation.Visible=true;steps.Visible=false;end.Visible=false;secureHint.Visible=false;accept.Enabled=true;}
+  void Incoming(Session s,long started){if(!BeginSafety(s,started))return;active=s;SetSession("收到观看邀请","目标设备提出一次只读观看请求。");incomingTitle.Text=PeerName(s.viewer)+" 请求观看你的画面";invitation.Visible=true;steps.Visible=false;end.Visible=false;secureHint.Visible=false;accept.Enabled=true;}
   async Task Request(){
-   if(api==null||api.Identity==null||active!=null)return;string id=target.Text.Trim();
+   if(api==null||api.Identity==null||active!=null||ending||retiredSessions.Count>=1024)return;string id=target.Text.Trim();
    if(id.Length!=32||id.Any(x=>!Uri.IsHexDigit(x))){MessageBox.Show(this,"请选择在线设备，或输入完整的 32 位设备识别码。","无效识别码");return;}
    connect.Enabled=false;
-   try{Adopt(await api.Request(id));SetStatus("观看邀请已发送");}catch(Exception ex){SetStatus("请求失败："+ex.Message);connect.Enabled=true;}
+   try{var current=api;long started=SessionSafetyLease.NowTicks();var request=await current.Request(id);if(closing||api!=current||active!=null||!BeginSafety(request,started))throw new InvalidOperationException("会话授权已失效");Adopt(request);SetStatus("观看邀请已发送");}catch(Exception ex){SetStatus("请求失败："+ex.Message);connect.Enabled=active==null&&!ending&&!closing&&api!=null&&api.Identity!=null&&retiredSessions.Count<1024;}
   }
   async Task Accept(){
-   if(active==null||api.Identity.device.id!=active.host||media!=null||active.state!="requested")return;
+   if(active==null||api==null||api.Identity==null||safety==null||safety.Remaining()<=0||api.Identity.device.id!=active.host||media!=null||active.state!="requested")return;
    accept.Enabled=false;invitation.Visible=false;SetSession("等待本地授权","请在独立会话窗口选择共享画面，未选择前不会采集。");
-   try{await OpenMedia(true);}catch(Exception ex){CloseLater("媒体初始化失败："+ex.Message);}
+   string id=active.id;try{await OpenMedia(true);}catch(Exception ex){if(active!=null&&active.id==id)CloseLater("媒体初始化失败："+ex.Message);}
   }
   async Task OpenMedia(bool host){
-   if(active==null)return;
-   var s=active;var w=new MediaWindow(s.id,PeerName(host?s.viewer:s.host),host,api.Config.iceServers);
+   if(active==null||safety==null||safety.Remaining()<=0)return;
+   var s=active;var guard=safety;var currentApi=api;var w=new MediaWindow(guard,PeerName(host?s.viewer:s.host),host,currentApi.Config.iceServers);
    media=w;w.MediaEvent+=async msg=>{
     if(media!=w||active==null||active.id!=s.id)return;
     string kind=Convert.ToString(msg["type"]);
     try{
-     if(kind=="hostReady"&&host&&active.state=="requested"){var accepted=await api.Decide(s.id,true);if(media==w&&active!=null){Adopt(accepted);SetSession("正在共享画面","只读会话 · 目标端可随时停止");}}
-     else if((kind=="offer"&&!host)||(kind=="answer"&&host)){object value;if(!msg.TryGetValue("sdp",out value)||!(value is string))throw new InvalidOperationException("缺少 SDP");await api.Signal(s.id,kind,(string)value);}
+     if(kind=="hostReady"&&host&&active.state=="requested"){long started=SessionSafetyLease.NowTicks();var accepted=await currentApi.Decide(s.id,true);if(media==w&&active!=null&&safety==guard){if(!guard.Observe(accepted,started)||!guard.Accepted){await End("会话授权失效");return;}w.RefreshLease();Adopt(accepted);SetSession("正在共享画面","只读会话 · 目标端可随时停止");}}
+     else if((kind=="offer"&&!host)||(kind=="answer"&&host)){object value;if(!msg.TryGetValue("sdp",out value)||!(value is string))throw new InvalidOperationException("缺少 SDP");if(!guard.Accepted){await End("会话授权失效");return;}await currentApi.Signal(s.id,kind,(string)value);}
      else if(kind=="connected"||kind=="video"){SetSession(host?"共享中":"已连接", "加密媒体会话 · 仅观看");}
      else if(kind=="error"||kind=="ended"){object message;msg.TryGetValue("message",out message);await End(kind=="ended"?"共享已停止":"媒体错误："+Convert.ToString(message));}
-    }catch(Exception ex){CloseLater("会话失败："+ex.Message);}
+    }catch(Exception ex){if(media==w&&active!=null&&active.id==s.id)CloseLater("会话失败："+ex.Message);}
    };
-   w.LocalClosed+=async()=>{if(media==w){media=null;await End("会话已结束");}};
+   w.LocalClosed+=async()=>{if(media==w){media=null;await End(w.StopReason??"会话已结束");}};
    w.Show(this);
    var done=await Task.WhenAny(w.Ready,Task.Delay(15000));if(done!=w.Ready)throw new TimeoutException("媒体组件未就绪");await w.Ready;
    if(!host&&media==w&&active!=null&&active.id==s.id)await w.Send("viewerStart");
   }
+  async void StartViewer(string id){
+   try{if(active!=null&&active.id==id&&media==null&&safety!=null&&safety.Accepted)await OpenMedia(false);}
+   catch(Exception ex){if(active!=null&&active.id==id)CloseLater("媒体初始化失败："+ex.Message);}
+  }
   async Task Tick(){
    if(ticking||closing||api==null||api.Identity==null)return;ticking=true;
+   var current=api;long observed=SessionSafetyLease.NowTicks();
    try{
-    var data=await api.Poll();if(closing)return;DrawDevices(data.devices);
-    if(active!=null){var found=(data.sessions??new Session[0]).FirstOrDefault(x=>x.id==active.id);if(found==null||found.state=="closed"){await End("会话已结束："+(found!=null?found.reason:"会话失效"),false);}}
+    var data=await current.Poll();if(closing||api!=current)return;DrawDevices(data.devices);
+    var sessions=data.sessions??new Session[0];
+    if(active!=null&&safety!=null&&!safety.IsOlder(observed)){
+     var found=sessions.FirstOrDefault(x=>x!=null&&x.id==active.id);
+     if(!safety.Observe(found,observed)){await End("会话授权已失效，本地画面已停止",false);}
+     else{
+      if(media!=null)media.RefreshLease();
+      if(active!=null&&found!=null&&found.state=="accepted"&&active.state=="requested"){
+       Adopt(found);if(found.viewer==current.Identity.device.id&&media==null)StartViewer(found.id);
+      }
+     }
+    }else if(active!=null&&safety==null){await End("会话授权不可用",false);}
     foreach(var ev in data.events??new HubEvent[0]){
-     if(closing||ev.session==null)continue;
+     if(closing||api!=current||ev==null||ev.session==null||retiredSessions.Contains(ev.session.id))continue;
      var ss=ev.session;
-     if(ev.type=="requested"&&active==null&&ss.host==api.Identity.device.id){Incoming(ss);}
-     else if(active!=null&&ss.id==active.id){
-      if(ev.type=="accepted"&&ss.viewer==api.Identity.device.id){Adopt(ss);if(media==null)await OpenMedia(false);}
-      else if((ev.type=="offer"||ev.type=="answer")&&media!=null){await media.Send(ev.type,ev.sdp);}
+     if(active!=null&&ss.id==active.id&&safety!=null&&!safety.IsOlder(observed)){
+      if((ev.type=="offer"||ev.type=="answer")&&media!=null&&safety.Accepted){await media.Send(ev.type,ev.sdp);}
       else if(ev.type=="closed"){await End("会话已结束："+ss.reason,false);}
      }
     }
-    if(active==null){var s=(data.sessions??new Session[0]).FirstOrDefault(x=>x.host==api.Identity.device.id&&x.state=="requested");if(s!=null)Incoming(s);}
+    if(active==null&&!ending){var pending=sessions.FirstOrDefault(x=>x!=null&&x.host==current.Identity.device.id&&x.state=="requested"&&!retiredSessions.Contains(x.id));if(pending!=null)Incoming(pending,observed);}
     front();
-   }catch(Exception ex){if(active!=null)CloseLater("服务异常，已停止共享",false);SetStatus("设备组连接异常："+ex.Message);online.Text="服务连接异常";online.ForeColor=Design.Danger;online.Dot=Design.Danger;online.Chip=Color.FromArgb(253,235,239);online.Invalidate();}
+   }catch(Exception ex){if(api==current){if(active!=null)CloseLater("连接异常，已停止本地画面",false);SetStatus("设备连接异常："+ex.Message);online.Text="连接异常";online.ForeColor=Design.Danger;online.Dot=Design.Danger;online.Chip=Color.FromArgb(253,235,239);online.Invalidate();}}
    finally{ticking=false;}
   }
   async void CloseLater(string note,bool notify=true){await End(note,notify);}
   async Task End(string note,bool notify=true){
    if(ending)return;ending=true;
-   var s=active;active=null;var w=media;media=null;
+   var s=active;active=null;var w=media;media=null;var guard=safety;safety=null;if(s!=null)retiredSessions.Add(s.id);if(guard!=null)guard.Stop("local session ended");
    if(w!=null)w.EndFromOwner();SetSession("等待连接",note);SetStatus(note);
-   try{if(notify&&s!=null&&api!=null&&api.Identity!=null)await api.End(s.id);}catch{SetStatus("本地会话已关闭；远端确认未收到。");}finally{ending=false;}
+   try{if(notify&&s!=null&&api!=null&&api.Identity!=null)await api.End(s.id);}catch{SetStatus("本地会话已关闭；远端确认未收到。");}finally{ending=false;if(!closing)ReadyUi();}
   }
   async Task GroupDialog(){
    using(var f=new Form(){Text="设备组连接与授权",Size=new Size(560,450),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=Font,BackColor=Color.White}){
@@ -254,7 +275,7 @@ namespace RemoteLink {
    }
   }
   void CloseClient(){
-   closing=true;poll.Stop();var w=media;media=null;active=null;if(w!=null)w.EndFromOwner();
+   closing=true;poll.Stop();safetyClock.Stop();safetyClock.Dispose();if(safety!=null)safety.Stop("client closing");safety=null;var w=media;media=null;active=null;if(w!=null)w.EndFromOwner();
    if(api!=null){try{api.Logout().Wait(500);}catch{}api.Dispose();api=null;}
    if(owned!=null){owned.Dispose();owned=null;}
   }
