@@ -197,6 +197,15 @@ func run(in io.Reader, out io.Writer, clock func() time.Time) error {
 	return encoder.Encode(resultMessage{Type: "issued", Mode: "local-lab", Certificate: der, CertificateID: rec.CertificateID, IdentityFingerprint: rec.IdentityID, RequestDigest: p.RequestDigest})
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--status-diagnostic" {
+		timer := time.AfterFunc(5*time.Second, func() { _ = os.Stdin.Close() })
+		defer timer.Stop()
+		if e := runStatusDiagnostic(os.Stdin, os.Stdout); e != nil {
+			fmt.Fprintln(os.Stderr, "local status diagnostic failed")
+			os.Exit(2)
+		}
+		return
+	}
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "local lab requires stdin protocol")
 		os.Exit(2)

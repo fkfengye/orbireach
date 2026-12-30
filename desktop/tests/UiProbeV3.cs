@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -27,6 +27,16 @@ class UiProbeV3 {
      dialogTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Text=="证书中心").PerformClick();dialogTimer.Stop();
     }
     Check(centerOpened,"actual native sidebar opens certificate center");
+
+    bool statusOpened=false;
+    using(var diagnosticTimer=new System.Windows.Forms.Timer(){Interval=100}){
+     diagnosticTimer.Tick+=(sender,eventArgs)=>{
+      var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="statusDiagnosticStart"));
+      if(dialog!=null){statusOpened=Walk(dialog).OfType<Button>().Any(x=>x.Name=="statusDiagnosticStart"&&!x.Enabled);diagnosticTimer.Stop();dialog.Close();}
+     };
+     diagnosticTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Name=="navStatusDiagnostic").PerformClick();diagnosticTimer.Stop();
+    }
+    Check(statusOpened,"actual native sidebar opens consent-gated status diagnostic without starting it");
 
     var type=f.GetType();var flag=BindingFlags.Instance|BindingFlags.NonPublic;
     // Only the dedicated, disposable probe instance's in-memory group is accessed.

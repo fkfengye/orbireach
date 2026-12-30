@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -66,7 +66,8 @@ namespace RemoteLink {
    var navGroup=Nav("设备组 / 设置","settings",false);At(rail,navGroup,12,194,176,44);navGroup.Click+=async(s,e)=>await GroupDialog();
    var navIdentity=Nav("本机身份","shield",false);At(rail,navIdentity,12,245,176,44);navIdentity.Click+=(s,e)=>{using(var f=new IdentityDialog(new WindowsCngIdentityStore()))f.ShowDialog(this);};
    var navCertificate=Nav("证书中心","shield",false);At(rail,navCertificate,12,296,176,44);navCertificate.Click+=(s,e)=>{using(var f=new CertificateCenterDialog(new WindowsCngIdentityStore()))f.ShowDialog(this);};
-   var navHelp=Nav("使用说明","help",false);At(rail,navHelp,12,347,176,44);navHelp.Click+=(s,e)=>MessageBox.Show(this,"1. 点击「打开第二测试端」，或加入已配置的设备组。\n2. 从设备列表选择目标，或输入完整设备 ID。\n3. 目标端明确同意并使用系统选择器选择共享画面。\n4. 两端均可结束会话。\n\n当前仅支持授权观看；键鼠控制和公网穿透仍待实现。","使用说明");
+   var navDiagnostic=Nav("认证自检","shield",false);navDiagnostic.Name="navStatusDiagnostic";At(rail,navDiagnostic,12,347,176,44);navDiagnostic.Click+=(s,e)=>{using(var f=new StatusDiagnosticDialog())f.ShowDialog(this);};
+   var navHelp=Nav("使用说明","help",false);At(rail,navHelp,12,398,176,44);navHelp.Click+=(s,e)=>MessageBox.Show(this,"1. 点击「打开第二测试端」，或加入已配置的设备组。\n2. 从设备列表选择目标，或输入完整设备 ID。\n3. 目标端明确同意并使用系统选择器选择共享画面。\n4. 两端均可结束会话。\n\n当前仅支持授权观看；键鼠控制和公网穿透仍待实现。","使用说明");
    var localCard=new RoundedCard(){Surface=Color.FromArgb(248,249,253),Outline=Border,Radius=12};At(rail,localCard,12,580,176,80);
    var shield=new IconTile("shield",Design.GreenSoft,Design.Green);At(localCard,shield,12,15,35,35);
    At(localCard,Caption("本地验证环境",9.5f,Ink,true),55,13,112,22);At(localCard,Caption("无默认公网监听",8.5f,Muted),55,35,112,20);
