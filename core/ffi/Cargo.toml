@@ -1,0 +1,13 @@
+[package]
+name = "orbireach-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+orbireach-protocol = { path = "../protocol" }
+
+[lints]
+workspace = true

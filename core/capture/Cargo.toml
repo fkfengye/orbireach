@@ -1,0 +1,11 @@
+[package]
+name = "orbireach-capture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+orbireach-codec = { path = "../codec" }
+orbireach-session = { path = "../session" }
+
+[lints]
+workspace = true

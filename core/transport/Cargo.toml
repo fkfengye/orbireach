@@ -1,0 +1,10 @@
+[package]
+name = "orbireach-transport"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+orbireach-protocol = { path = "../protocol" }
+
+[lints]
+workspace = true

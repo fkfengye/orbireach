@@ -1,0 +1,26 @@
+# OrbiReach Android candidate client
+
+This is a native Android Activity project for Android-compatible devices, including older HarmonyOS devices where their actual Android API compatibility permits APK installation. The 2026-12-30 version 14 debug APK was manually installed and launched on the Honor V9 (HarmonyOS 2.0, Android API 28, ARM64/ARM32). Version 15 adds application-local TLS 1.3 compatibility; the actual phone TLS handshake and AndroidKeyStore signing still require device acceptance.
+
+- minSdk 26. Stock Android 10+ TLS 1.3 is preferred; on API 28 the app uses the pinned official [Conscrypt 2.10.0](https://github.com/google/conscrypt/releases/tag/2.10.0) provider instance only if system TLS 1.3 is unavailable. The TLS socket and PKIX trust manager use that explicit provider, not global Security registration. No plaintext, downgrade, ambient trust, or hostname bypass.
+- Gradle 8.9, Android Gradle Plugin 8.7.3, compile/target SDK 35, JDK 17+ (JBR 21 suitable). See [official AGP/JDK compatibility](https://developer.android.com/build/releases/about-agp).
+- When tools are available, from this directory run `gradle :app:assembleDebug`. Do not use a debug APK as a release without signing/review.
+- Initial administrator enrollment: export the phone-generated public request, approve through the local service's certificate policy, then import the public JSON profile exported by the private LAN hub. Only select a profile from your own approved PC.
+- The UI displays a 9-digit device code and known online devices; pairing requires both parties to compare the same 12-digit code. No capture/remote input or background service in this milestone.
+- Run `clients/desktop/test-mobile-java.ps1` from the repository to reproduce the desktop portable-core interoperability test. For the same Go interoperability run with the pinned Conscrypt OpenJDK uber JAR, use `clients/desktop/test-mobile-java.ps1 -ConscryptJar <path>`. Neither run is Android instrumentation or actual device testing.
+
+For a repeatable offline direct SDK debug build, use the supplied build-apk.ps1 with the already installed SDK/JDK paths, the official checksum-pinned Conscrypt Android AAR (provide `-ConscryptAar <path>` or place it in the local toolchain cache), and an explicit immutable daily output label. It compiles native code, creates DEX and signs a debug APK with a dedicated local key, rather than requiring AGP network downloads. The optional device-check screen reports only API/ABI and system or application-local TLS capability, not device identifiers.
+
+Pinned Maven Central artifacts:
+
+- `org.conscrypt:conscrypt-android:2.10.0` AAR SHA-256 `ac0f6c1b6ae6625603b8f68bb1dd5b9120115d97f2428e98679bf97c3e520551`.
+- `org.conscrypt:conscrypt-openjdk-uber:2.10.0` JAR SHA-256 `69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b`.
+- The direct build packages four native ABIs from the AAR and includes upstream LICENSE and NOTICE. The direct build reads versionCode from app/build.gradle. Build 15 used 2. Build 17 uses 3 and keeps the same debug signing certificate. Preserve the existing installation and its data when testing upgrades.
+
+## P1-A 身份核对与连接诊断
+
+手机仅在前台连接。导出申请后，请在可信电脑上核对同一个文件的完整 SHA-256 和设备公钥 SHA-256。导入公开配置时先检查本机身份与证书，再核对服务名称、地址和完整根证书指纹。只有主动勾选确认并保存才会更新配置。再次导出申请后须重新核对该文件的摘要。
+
+- 直接构建时可通过 `-JavacHome` 指定 JDK 8，`-JavaHome` 继续供 D8 和签名工具使用。
+- JVM 回归可加 `-AndroidJsonJar`，指定 `com.vaadin.external.google:android-json:0.0.20131108.vaadin1` 的本地 JAR。脚本先核对哈希，再检查配置、目录解析、会话取消和诊断。该 JAR 仅用于测试，不打进 APK。
+- 详见[本轮验证记录与真机验收步骤](../../docs/superpowers/plans/2026-12-30-OrbiReach-P1-A-身份核对与连接诊断.md)。

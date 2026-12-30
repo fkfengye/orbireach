@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package orbireach.directory.v1;
+
+// 未来的版本化线协议草案。现有 Go/Java/C# JSON 连接保持不变，尚未切换 Protobuf。
+enum Operation {
+  OPERATION_UNSPECIFIED = 0;
+  OPERATION_LIST = 1;
+  OPERATION_BEGIN = 2;
+  OPERATION_APPROVE = 3;
+  OPERATION_REJECT = 4;
+  OPERATION_REVOKE = 5;
+  OPERATION_VIEW_READY = 6;
+  OPERATION_VIEW_PAUSE = 7;
+  OPERATION_VIEW_REQUEST = 8;
+  OPERATION_VIEW_ACCEPT = 9;
+  OPERATION_VIEW_REJECT = 10;
+  OPERATION_VIEW_END = 11;
+  OPERATION_VIEW_SIGNAL = 12;
+}
+
+message DirectoryCommand {
+  Operation operation = 1;
+  string peer_id = 2;
+  string fingerprint = 3;
+  string proposal_id = 4;
+  string session_id = 5;
+  string signal_kind = 6;
+  string sdp = 7;
+}

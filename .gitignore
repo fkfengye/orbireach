@@ -12,11 +12,11 @@
 .cache/
 .runtime/
 **/.runtime/
-desktop/dist/
-desktop/dist-*/
-desktop/revisions/
-desktop/vendor/*
-!desktop/vendor/README.md
+clients/desktop/dist/
+clients/desktop/dist-*/
+clients/desktop/revisions/
+clients/desktop/vendor/*
+!clients/desktop/vendor/README.md
 *.exe
 *.dll
 *.pdb
@@ -50,9 +50,13 @@ __pycache__/
 .DS_Store
 
 # Android local build state
-mobile/android/.gradle/
-mobile/android/local.properties
-mobile/android/app/build/
-mobile/android/build/
+clients/android/.gradle/
+clients/android/local.properties
+clients/android/app/build/
+clients/android/build/
 *.jks
 *.keystore
+
+# Rust shared workspace build output
+/core/target/
+/core/**/target/

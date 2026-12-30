@@ -6,45 +6,44 @@ An open-source initiative for cross-platform, consent-based remote access and de
 
 > **Development preview v0.3.2.** Windows x64 native desktop application and local Go signaling service. The product is not yet production-ready. Existing application binaries still use the original RemoteLink name.
 
-## Current status
+## Current status / 当前状态
 
-- Native Windows UI, device group registration, device list and explicit session approval.
-- Read-only WebRTC media; automated tests verify synthetic video transport.
-- Local-only default listener. No unattended access, system input injection, or public internet deployment.
-- macOS, Android, iOS, persistent device identity, LAN/VPN/WAN connectivity and relay validation are roadmap work, not completed features.
+- Windows 原生客户端、Go 权威身份与配对/逐次观看授权，已有回环及合成媒体回归。
+- Android 原生候选客户端已完成安装和 TLS 兼容层；真机 Wi-Fi 配对与手机观看尚未验收。
+- Rust-first Monorepo 已建立共享核心与平台端口；正式 C#/Java 客户端的核心迁移仍待完成。
+- 功能冻结期间不增加远程输入、无人值守、公网穿透、TURN 或其他平台能力。
 
 ## Build on Windows x64
 
 Requirements: Go 1.23+, Python 3.9+, .NET Framework 4.8 and WebView2 Runtime.
-Restore the pinned WebView2 SDK according to [desktop/vendor/README.md](desktop/vendor/README.md).
+Restore the pinned WebView2 SDK according to [clients/desktop/vendor/README.md](clients/desktop/vendor/README.md).
 
 ```powershell
-go test ./...
-go vet ./...
-powershell -ExecutionPolicy Bypass -File .\desktop\build-v0.4.0-dev.ps1 -Feature dev-enrolllab2
+go -C server/signaling-server test ./...
+go -C server/signaling-server vet ./...
+powershell -ExecutionPolicy Bypass -File .\clients\desktop\build-v0.4.0-dev.ps1 -Feature dev-enrolllab2
 ```
 
-Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe` or double-click `打开开发客户端.cmd` (latest successful new build). The root desktop launcher also prefers this new build, falling back to the archived historical v0.3.2 only when no new pointer exists. Keep the complete distribution directory together. Historical `desktop/dist-*` builds are preserved under `artifacts/windows/x64/archive/dist-*`, with legacy source paths supported when not yet archived. See [build output and versioning](docs/superpowers/plans/2026-12-30-OrbiReach-build-layout-and-versioning.md).
-For an explicit local portable development ZIP (not a published release), run `powershell -NoProfile -File .\desktop\package-windows.ps1`. The ZIP and its SHA-256 sidecar go under `releases/windows/x64/`.
+Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe` or double-click `打开开发客户端.cmd` (latest successful new build). The root desktop launcher also prefers this new build, falling back to the archived historical v0.3.2 only when no new pointer exists. Keep the complete distribution directory together. Historical `clients/desktop/dist-*` builds are preserved under `artifacts/windows/x64/archive/dist-*`, with legacy source paths supported when not yet archived. See [build output and versioning](docs/superpowers/plans/2026-12-30-OrbiReach-build-layout-and-versioning.md).
+For an explicit local portable development ZIP (not a published release), run `powershell -NoProfile -File .\clients\desktop\package-windows.ps1`. The ZIP and its SHA-256 sidecar go under `releases/windows/x64/`.
 
-See [desktop documentation](desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.
+See [desktop documentation](clients/desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.
 
-## Architecture
+## Architecture / 工程架构
 
 | Directory | Purpose |
 | --- | --- |
-| `internal/domain` | Domain entities |
-| `internal/application` | Device registration and session authorization |
-| `internal/adapters/httpapi` | HTTP and signaling adapter |
-| `cmd/remote-hub` | Go service entry point |
-| `desktop/src` | Native Windows UI and application integration |
-| `desktop/media` | Isolated media adapter |
-| `desktop/assets` | App resources and DPI configuration |
-| `web` | Earlier developer prototype |
-| `artifacts/windows/x64` | Generated dated Windows runnable development folders (ignored) |
-| `releases/windows` | Reserved for reviewed release ZIPs/installers, not build staging |
-| `.cache` | Local build and test cache (ignored) |
-| `tests`, `desktop/tests` | Tests |
+| core/ | Rust Workspace: protocol, session, transport, codec, capture, crypto, ffi |
+| clients/desktop/ | Windows native shell and isolated media adapter |
+| clients/android/ | Android native shell |
+| clients/ios/ | iOS/iPadOS target boundary; not implemented |
+| server/signaling-server/ | Existing Go service, independent go.mod and domain/application/ports/adapters |
+| server/api-server/, server/relay-server/ | Planned service boundaries; not deployed |
+| scripts/build/ | Shared date-sequence build allocation |
+| artifacts/, releases/, .cache/ | Local generated artifacts and build state |
+| docs/, tests/ | Architecture decisions and regression tests |
+
+See [current Monorepo architecture](docs/architecture/README.md) and [Rust shared core](core/README.md). Run `powershell -NoProfile -File .\scripts\test-core.ps1` with a compatible Rust toolchain on Windows. Historical milestone documents below describe the earlier structure and may refer to previous directory names.
 
 ## v0.4.0-dev refactoring milestone (feature branch)
 
@@ -73,7 +72,7 @@ consent record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-enrollment-cons
 For historical milestone commands below, old `dist-v0.4.0-dev-xxx` arguments are now accepted as feature hints and converted to today's next dated version; they no longer create output under `desktop`.
 
 Build the separate development preview with
-`desktop/build-v0.4.0-dev.ps1` and run
+`clients/desktop/build-v0.4.0-dev.ps1` and run
 the dated output emitted by the build script under `artifacts/windows/x64/`. Historical builds remain intact in `artifacts/windows/x64/archive/`. Use
 `-OutputName dist-v0.4.0-dev-v2` to create a separate V2 preview without
 overwriting an existing running development client. Use `-OutputName
@@ -84,7 +83,7 @@ isolated loopback test, using disposable keys and an in-memory test CA.
 The separate TLS identity adapter rejects invalid or unverified states;
 the test hands its public identity to the existing consent gate. This is
 not a production issuer, live remote authentication endpoint or physical
-two-device proof. Run `desktop/test-windows-tls.ps1`; see the [Windows TLS
+two-device proof. Run `clients/desktop/test-windows-tls.ps1`; see the [Windows TLS
 verification and two-device acceptance card](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-Windows-mTLS.md).
 Use `-OutputName dist-v0.4.0-dev-authlab` for the separate development build.
 
@@ -120,7 +119,7 @@ absolute accepted deadlines cannot be extended by later snapshots, and the
 embedded media adapter independently releases resources when renewal stops.
 The synthetic WebRTC self-test covers controlled loss at both boundaries.
 See [session safety and silent-loss verification](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-session-watchdog.md).
-Use `-OutputName dist-v0.4.0-dev-watchdog2`; run `desktop/test-session-safety.ps1`.
+Use `-OutputName dist-v0.4.0-dev-watchdog2`; run `clients/desktop/test-session-safety.ps1`.
 Physical-device capture and outages remain unverified.
 
 The Certificate Center now offers an explicit local **enrollment lab**:

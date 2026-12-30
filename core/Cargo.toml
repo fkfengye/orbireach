@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["protocol", "session", "transport", "codec", "capture", "crypto", "ffi"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
