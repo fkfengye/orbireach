@@ -223,7 +223,7 @@ func (d *identityDeployment) binder() (ports.StatusConnectionBinder, error) {
 	if e != nil {
 		return nil, e
 	}
-	return application.NewProvisionedStatusBinder(registry, ledger, time.Now)
+	return application.NewProvisionedDirectoryBinder(registry, ledger, time.Now)
 }
 
 // Admission is offline, only after the operator compares the exact certificate
@@ -348,7 +348,7 @@ func runIdentityDeployment(ctx context.Context, config, action, certPath, digest
 			return e
 		}
 		defer l.Close()
-		fmt.Fprintf(out, "OrbiReach authenticated status only | %s | %s | TLS 1.3\n", l.Addr(), d.cfg.ServiceName)
+		fmt.Fprintf(out, "OrbiReach authenticated status and device directory | %s | %s | TLS 1.3\n", l.Addr(), d.cfg.ServiceName)
 		fmt.Fprintln(out, "Foreground loopback service; Ctrl+C stops all connections. No preview fallback.")
 		return d.serve(ctx, l, b)
 	}

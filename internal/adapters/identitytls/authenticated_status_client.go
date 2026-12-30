@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 	"universalremote/internal/domain"
+	"universalremote/internal/ports"
 )
 
 // StatusSigner is opened only after the configured TLS 1.3 server has been
@@ -37,7 +38,7 @@ type AuthenticatedStatusReceipt struct {
 // is deliberately no TLS 1.2 downgrade or insecure verification override.
 // The signer is opened lazily by the TLS certificate-selection callback.
 func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner) (receipt AuthenticatedStatusReceipt, err error) {
-	return runLoopbackStatus(ctx, p, certificateDER, open, nil)
+	return runLoopbackStatus(ctx, p, certificateDER, open, nil, nil, nil)
 }
 
 // MaintainLoopbackStatus keeps a single verified connection alive until the
@@ -47,11 +48,20 @@ func MaintainLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certific
 	if observe == nil {
 		return domain.ErrInvalid
 	}
-	_, err := runLoopbackStatus(ctx, p, certificateDER, open, observe)
+	_, err := runLoopbackStatus(ctx, p, certificateDER, open, observe, nil, nil)
 	return err
 }
 
-func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error) (receipt AuthenticatedStatusReceipt, err error) {
+// MaintainLoopbackDirectory uses the same authenticated TLS connection and
+// a single bounded directory/pairing exchange per heartbeat. No fallback.
+func MaintainLoopbackDirectory(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, next func() ports.DirectoryCommand, observe func(AuthenticatedStatusReceipt, ports.DirectoryResponse) error) error {
+	if next == nil || observe == nil {
+		return domain.ErrInvalid
+	}
+	_, err := runLoopbackStatus(ctx, p, certificateDER, open, nil, next, observe)
+	return err
+}
+func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error, next func() ports.DirectoryCommand, directory func(AuthenticatedStatusReceipt, ports.DirectoryResponse) error) (receipt AuthenticatedStatusReceipt, err error) {
 	addr, e := netip.ParseAddr(p.Route)
 	if ctx == nil || open == nil || e != nil || !addr.IsLoopback() || addr.Zone() != "" || p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
 		return receipt, domain.ErrInvalid
@@ -71,7 +81,7 @@ func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDE
 		return receipt, e
 	}
 	lifetime := 5 * time.Second
-	if observe != nil {
+	if observe != nil || directory != nil {
 		lifetime = 15 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, lifetime)
@@ -155,7 +165,7 @@ func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDE
 			}
 		}
 	}
-	exchange := func(op, expected byte) error {
+	setExchangeDeadline := func() error {
 		if e := ctx.Err(); e != nil {
 			return e
 		}
@@ -167,7 +177,10 @@ func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDE
 		if hardUntil.Before(limit) {
 			limit = hardUntil
 		}
-		if e := raw.SetDeadline(limit); e != nil {
+		return raw.SetDeadline(limit)
+	}
+	exchange := func(op, expected byte) error {
+		if e := setExchangeDeadline(); e != nil {
 			return e
 		}
 		n, e := secure.Write([]byte{op})
@@ -193,7 +206,7 @@ func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDE
 		return receipt, e
 	}
 	status := AuthenticatedStatusReceipt{"TLS 1.3", p.ServiceName, record.CertificateID, record.IdentityID}
-	if observe != nil {
+	if observe != nil || directory != nil {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for {
@@ -203,7 +216,21 @@ func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDE
 			if !time.Now().Before(hardUntil) {
 				return receipt, domain.ErrUnauthorized
 			}
-			if e = observe(status); e != nil {
+			if directory != nil {
+				if e = setExchangeDeadline(); e != nil {
+					return receipt, e
+				}
+				response, dirErr := exchangeDirectory(secure, next(), record.IdentityID)
+				if dirErr != nil {
+					return receipt, dirErr
+				}
+				if e = ctx.Err(); e != nil || !time.Now().Before(hardUntil) {
+					return receipt, domain.ErrUnauthorized
+				}
+				if e = directory(status, response); e != nil {
+					return receipt, e
+				}
+			} else if e = observe(status); e != nil {
 				return receipt, e
 			}
 			select {

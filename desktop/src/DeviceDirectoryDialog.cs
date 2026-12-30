@@ -1,0 +1,74 @@
+﻿using System;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace RemoteLink {
+ // Only the live authenticated directory is visible. Device fingerprints bind
+ // every command; the existing two-sided approval window is never automatic.
+ internal sealed class DeviceDirectoryDialog:Form {
+  readonly Func<DirectoryCommand,bool> send;
+  readonly ListView peers=new ListView(),proposals=new ListView();
+  readonly SoftButton invite=new SoftButton(),review=new SoftButton(),revoke=new SoftButton(),close=new SoftButton();
+  readonly Label status=new Label(),header=new Label();
+  DirectorySnapshot snapshot;
+  internal DeviceDirectoryDialog(Func<DirectoryCommand,bool> send,DirectoryResponse initial){
+   this.send=send;SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
+   Text="可信设备与配对 · OrbiReach";ClientSize=new Size(680,500);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;BackColor=Design.Surface;Font=Design.Font(10);
+   At(new IconTile("shield",Design.AccentSoft,Design.Accent),24,18,46,46);At(Caption("可信设备与配对",17,true,Design.Ink),84,18,570,30);At(header,84,49,570,24);header.Font=Design.Font(10);header.ForeColor=Design.Muted;
+   At(Caption("已认证在线设备（不等于观看授权）",11,true,Design.Ink),24,85,630,26);
+   Configure(peers,"directoryPeers","设备指纹","信任状态",470,135);At(peers,24,115,632,135);
+   Style(invite,"邀请配对",true,"directoryInvite");Style(revoke,"撤销信任",false,"directoryRevoke");At(invite,24,260,142,36);At(revoke,178,260,142,36);
+   At(Caption("待双方确认的配对请求",11,true,Design.Ink),24,307,632,26);
+   Configure(proposals,"directoryProposals","对方指纹","审批状态",460,145);At(proposals,24,337,632,90);
+   Style(review,"核对并审批",true,"directoryReview");Style(close,"关闭",false,"directoryClose");At(review,24,438,158,36);At(close,536,438,120,36);
+   status.Name="directoryResult";status.Font=Design.Font(9);status.ForeColor=Design.Muted;At(status,198,438,326,36);
+   peers.SelectedIndexChanged+=(s,e)=>Buttons();proposals.SelectedIndexChanged+=(s,e)=>Buttons();
+   invite.Click+=(s,e)=>Invite();review.Click+=(s,e)=>Review();proposals.DoubleClick+=(s,e)=>Review();revoke.Click+=(s,e)=>Revoke();close.Click+=(s,e)=>Close();
+   Shown+=(s,e)=>{foreach(var list in new[]{peers,proposals}){list.Columns[1].Width=Design.Px(this,145);list.Columns[0].Width=Math.Max(100,list.ClientSize.Width-list.Columns[1].Width-Design.Px(this,8));}};
+   ResumeLayout(true);UpdateDirectory(initial);
+  }
+  static Label Caption(string text,float size,bool bold,Color color){return new Label(){Text=text,Font=Design.Font(size,bold),ForeColor=color,TextAlign=ContentAlignment.MiddleLeft,BackColor=Color.Transparent};}
+  void At(Control c,int x,int y,int w,int h){c.SetBounds(x,y,w,h);Controls.Add(c);}
+  static void Style(SoftButton b,string text,bool primary,string name){b.Name=name;b.Text=text;b.Primary=primary;b.FillColor=primary?Design.Accent:Design.Surface;b.TextColor=primary?Color.White:Design.Ink;b.BorderVisible=!primary;}
+  static void Configure(ListView l,string name,string first,string last,int w1,int w2){l.Name=name;l.View=View.Details;l.FullRowSelect=true;l.MultiSelect=false;l.HideSelection=false;l.ShowItemToolTips=true;l.Columns.Add(first,w1);l.Columns.Add(last,w2);l.Font=Design.Font(9.5f);}
+  static string Short(string fp){return fp.Substring(0,20)+"…"+fp.Substring(54);}
+  DirectoryPeer SelectedPeer(){return snapshot==null||peers.SelectedItems.Count!=1?null:snapshot.peers.FirstOrDefault(p=>p.deviceId==(string)peers.SelectedItems[0].Tag);}
+  DirectoryProposal SelectedProposal(){return snapshot==null||proposals.SelectedItems.Count!=1?null:snapshot.proposals.FirstOrDefault(p=>p.id==(string)proposals.SelectedItems[0].Tag);}
+  void Buttons(){var p=SelectedPeer();var q=SelectedProposal();invite.Enabled=p!=null&&!p.paired&&!snapshot.proposals.Any(v=>v.peerFingerprint==p.fingerprint);revoke.Enabled=p!=null&&p.paired;review.Enabled=q!=null&&q.Deadline>DateTimeOffset.UtcNow;}
+  internal void UpdateDirectory(DirectoryResponse response){
+   if(IsDisposed||Disposing)return;
+   string selection=peers.SelectedItems.Count==1?(string)peers.SelectedItems[0].Tag:null;string pending=proposals.SelectedItems.Count==1?(string)proposals.SelectedItems[0].Tag:null;
+   var previous=snapshot;snapshot=response==null?null:response.snapshot;
+   peers.BeginUpdate();proposals.BeginUpdate();
+   try{
+    peers.Items.Clear();proposals.Items.Clear();
+    if(snapshot!=null){
+     foreach(var p in snapshot.peers){var item=new ListViewItem(Short(p.fingerprint));item.Tag=p.deviceId;item.ToolTipText=p.fingerprint;item.SubItems.Add(p.paired?"已配对":"未配对");peers.Items.Add(item);if(p.deviceId==selection)item.Selected=true;}
+     foreach(var p in snapshot.proposals){var item=new ListViewItem(Short(p.peerFingerprint));item.Tag=p.id;item.ToolTipText=p.peerFingerprint;item.SubItems.Add(p.localApproved?"等待对方":p.peerApproved?"对方已批准":"双方待确认");proposals.Items.Add(item);if(p.id==pending)item.Selected=true;}
+    }
+   }finally{peers.EndUpdate();proposals.EndUpdate();}
+   header.Text=snapshot==null?"连接已失效":snapshot.peers.Length+" 台其他已认证设备 · "+snapshot.proposals.Length+" 条待审批";
+   if(response==null)status.Text="已断开，操作不可用";else if(response.result=="rejected")status.Text="请求被拒绝或已失效";
+   else if(previous!=null&&snapshot.peers.Any(p=>p.paired&&previous.peers.Any(q=>q.fingerprint==p.fingerprint&&!q.paired)))status.Text="双方已确认配对";
+   else if(response.operation=="begin")status.Text="邀请已发出，等待双方确认";
+   else if(response.operation=="approve")status.Text="已批准，等待对方";
+   else if(response.operation=="reject")status.Text="配对已取消";
+   else if(response.operation=="revoke")status.Text="配对信任已撤销";
+   Buttons();
+  }
+  void Queue(DirectoryCommand command){status.Text=send(command)?"已提交，等待服务确认":"未提交：连接失效或已有待处理请求";}
+  void Invite(){var p=SelectedPeer();if(p==null||!invite.Enabled)return;Queue(new DirectoryCommand("begin",p.deviceId,p.fingerprint));}
+  void Review(){
+   var p=SelectedProposal();if(p==null||p.Deadline<=DateTimeOffset.UtcNow)return;
+   string local=snapshot.selfFingerprint;bool accepted;
+   using(var f=new PairingConsentDialog(p.id,local,p.peerFingerprint,p.Deadline))accepted=f.ShowDialog(this)==DialogResult.OK&&f.Approved;
+   if(snapshot==null||snapshot.selfFingerprint!=local||!snapshot.proposals.Any(q=>q.id==p.id&&q.peerFingerprint==p.peerFingerprint&&q.Deadline>DateTimeOffset.UtcNow)){status.Text="审批已失效";return;}
+   if(accepted&&p.localApproved){status.Text="已批准，请等待对方";return;}
+   Queue(new DirectoryCommand(accepted?"approve":"reject",fp:p.peerFingerprint,proposal:p.id));
+  }
+  void Revoke(){var p=SelectedPeer();if(p==null||!p.paired)return;if(MessageBox.Show(this,"确认撤销与该设备的配对信任？\n"+p.fingerprint,"撤销信任",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+   if(snapshot==null||!snapshot.peers.Any(q=>q.fingerprint==p.fingerprint&&q.paired))return;Queue(new DirectoryCommand("revoke",fp:p.fingerprint));
+  }
+ }
+}

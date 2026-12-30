@@ -34,7 +34,7 @@ func (b statusOnlyBinder) BindStatusConnection(p ports.VerifiedPeerProof) (ports
 	return statusOnlyLease{lease}, nil
 }
 
-func NewProvisionedStatusBinder(registry *IdentityRegistry, ledger ports.CertificateLedger, clock ports.Clock) (ports.StatusConnectionBinder, error) {
+func newProvisionedCertificateService(registry *IdentityRegistry, ledger ports.CertificateLedger, clock ports.Clock) (*Service, error) {
 	if registry == nil || ledger == nil {
 		return nil, ErrUnauthorized
 	}
@@ -43,5 +43,12 @@ func NewProvisionedStatusBinder(registry *IdentityRegistry, ledger ports.Certifi
 		return nil, e
 	}
 	enrollment := newCertificateEnrollment(nil, admissionOnlyLedger{ledger}, clock)
-	return statusOnlyBinder{newCertificateGuardedService(secret, clock, registry, enrollment)}, nil
+	return newCertificateGuardedService(secret, clock, registry, enrollment), nil
+}
+func NewProvisionedStatusBinder(registry *IdentityRegistry, ledger ports.CertificateLedger, clock ports.Clock) (ports.StatusConnectionBinder, error) {
+	svc, e := newProvisionedCertificateService(registry, ledger, clock)
+	if e != nil {
+		return nil, e
+	}
+	return statusOnlyBinder{svc}, nil
 }

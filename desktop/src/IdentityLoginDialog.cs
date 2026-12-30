@@ -16,7 +16,8 @@ namespace RemoteLink {
   readonly Func<Task> beforeStart;
   readonly Func<byte[]> rootChooser,certChooser;
   readonly TextBox route=new TextBox(),port=new TextBox(),name=new TextBox(),rootHash=new TextBox(),certHash=new TextBox(),identityHash=new TextBox();
-  readonly SoftButton rootButton=new SoftButton(),certButton=new SoftButton(),start=new SoftButton(),stop=new SoftButton();
+  readonly SoftButton rootButton=new SoftButton(),certButton=new SoftButton(),start=new SoftButton(),stop=new SoftButton(),directoryButton=new SoftButton();
+  DirectoryResponse currentDirectory;DeviceDirectoryDialog directoryDialog;
   readonly CheckBox consent=new CheckBox();
   readonly Label result=new Label(),detail=new Label();
   readonly System.Windows.Forms.Timer watchdog=new System.Windows.Forms.Timer(){Interval=200};
@@ -50,14 +51,14 @@ namespace RemoteLink {
    consent.Name="identityLoginConsent";consent.Text="我已核对以上完整指纹，同意退出临时组并使用本机身份登录";consent.ForeColor=Design.Ink;At(consent,24,447,562,30);
    result.Name="identityLoginResult";result.Font=Design.Font(11,true);result.ForeColor=Design.Muted;At(result,24,478,562,28);
    detail.Font=Design.Font(9);detail.ForeColor=Design.Muted;At(detail,24,507,562,23);
-   Style(start,"安全登录","shield",true,"identityLoginStart");Style(stop,"关闭","",false,"identityLoginStop");At(start,24,533,180,34);At(stop,436,533,150,34);
+   Style(start,"安全登录","shield",true,"identityLoginStart");Style(stop,"关闭","",false,"identityLoginStop");At(start,24,533,180,34);At(stop,436,533,150,34);Style(directoryButton,"设备与配对","shield",false,"identityLoginDirectory");At(directoryButton,216,533,208,34);directoryButton.Enabled=false;
    route.Text=profile==null?"127.0.0.1":profile.Route;port.Text=profile==null?"8788":profile.Port.ToString();name.Text=profile==null?"":profile.ServiceName;
    if(profile!=null){root=profile.RootDER();Display(rootHash,CertificateInspection.Digest(root));}
    route.TextChanged+=(s,e)=>Reset();port.TextChanged+=(s,e)=>Reset();name.TextChanged+=(s,e)=>Reset();
    rootButton.Click+=(s,e)=>{if(Busy)return;try{var bytes=this.rootChooser();if(bytes==null)return;if(bytes.Length==0||bytes.Length>8192)throw new ArgumentException();root=(byte[])bytes.Clone();Display(rootHash,CertificateInspection.Digest(root));Reset();}catch{root=null;Display(rootHash,null);Reset();result.Text="CA 文件无效";}};
    certButton.Click+=(s,e)=>{if(Busy)return;try{var bytes=this.certChooser();if(bytes==null)return;var local=store.Read();var parsed=this.inspector.Inspect("certificate",bytes);if(local==null||local.Fingerprint!=parsed.identityFingerprint||DateTimeOffset.UtcNow<parsed.Start||DateTimeOffset.UtcNow>=parsed.End)throw new InvalidOperationException();certificate=(byte[])bytes.Clone();inspected=parsed;Display(certHash,parsed.documentFingerprint);Display(identityHash,parsed.identityFingerprint);Reset();}catch{certificate=null;inspected=null;Display(certHash,null);Display(identityHash,null);Reset();result.Text="设备证书无效、过期或与本机身份不匹配";}};
    consent.CheckedChanged+=(s,e)=>RefreshStart();
-   start.Click+=async(s,e)=>await Run();stop.Click+=(s,e)=>{if(Busy)Disconnect();else Close();};
+   directoryButton.Click+=(s,e)=>OpenDirectory();start.Click+=async(s,e)=>await Run();stop.Click+=(s,e)=>{if(Busy)Disconnect();else Close();};
    watchdog.Tick+=(s,e)=>{if(Connected&&(last<=0||(Stopwatch.GetTimestamp()-last)/(double)Stopwatch.Frequency>4)){Disconnect();result.Text="状态应答超时 · 已断开";}};
    FormClosing+=(s,e)=>{if(Busy){e.Cancel=true;closeWhenDone=true;Disconnect();}};FormClosed+=(s,e)=>watchdog.Dispose();
    Reset();ResumeLayout(true);watchdog.Start();
@@ -72,19 +73,21 @@ namespace RemoteLink {
   TrustedServiceProfile Profile(){IPAddress ip;int p;if(!IPAddress.TryParse(route.Text.Trim(),out ip)||!IPAddress.IsLoopback(ip)||!Int32.TryParse(port.Text.Trim(),out p))throw new ArgumentException();return new TrustedServiceProfile(route.Text.Trim(),p,name.Text.Trim(),root);}
   bool Valid(){try{Profile();return certificate!=null&&inspected!=null&&DateTimeOffset.UtcNow>=inspected.Start&&DateTimeOffset.UtcNow<inspected.End;}catch{return false;}}
   void RefreshStart(){start.Enabled=!Busy&&consent.Checked&&Valid();}
-  void Reset(){if(Busy)return;consent.Checked=false;consent.Enabled=Valid();result.Text="等待配置与明确同意";result.ForeColor=Design.Muted;detail.Text="只认证身份和连接状态，未开放设备配对或远控。";RefreshStart();}
+  void Reset(){if(Busy)return;consent.Checked=false;consent.Enabled=Valid();result.Text="等待配置与明确同意";result.ForeColor=Design.Muted;detail.Text="只认证身份、设备目录和配对，不授予屏幕或控制权限。";RefreshStart();}
   void SetFields(bool enabled){route.Enabled=port.Enabled=name.Enabled=rootButton.Enabled=certButton.Enabled=enabled;consent.Enabled=enabled&&Valid();}
-  void Disconnect(){if(running==null)return;Connected=false;last=0;result.Text="正在断开 · 不再授权";result.ForeColor=Design.Muted;stop.Enabled=false;running.Cancel();}
+  void ClearDirectory(){currentDirectory=null;directoryButton.Enabled=false;if(directoryDialog!=null)directoryDialog.UpdateDirectory(null);}
+  void OpenDirectory(){if(!Connected||currentDirectory==null||directoryDialog!=null)return;using(var f=new DeviceDirectoryDialog(cmd=>Connected&&login.Queue(cmd),currentDirectory)){directoryDialog=f;try{f.ShowDialog(this);}finally{directoryDialog=null;}}}
+  void Disconnect(){if(running==null)return;Connected=false;ClearDirectory();last=0;result.Text="正在断开 · 不再授权";result.ForeColor=Design.Muted;stop.Enabled=false;running.Cancel();}
   async Task Run(){
    if(Busy||!consent.Checked||!Valid())return;
    TrustedServiceProfile p;
    try{p=Profile();var current=store.Read();if(current==null||current.Fingerprint!=inspected.identityFingerprint)throw new InvalidOperationException();}catch{consent.Checked=false;result.Text="无法进入安全登录，请检查身份和当前会话";return;}
    var cancellation=new CancellationTokenSource();running=cancellation;Connected=false;observations=0;last=0;SetFields(false);start.Enabled=false;stop.Text="断开";result.Text="正在认证可信服务…";result.ForeColor=Design.Accent;
    try{await beforeStart();cancellation.Token.ThrowIfCancellationRequested();await login.Run(p,certificate,inspected.identityFingerprint,cancellation.Token,(receipt,tick)=>{
-    try{BeginInvoke(new Action(()=>{if(running!=cancellation||cancellation.IsCancellationRequested||IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){Disconnect();return;}last=tick;Connected=true;observations++;result.Text="TLS 1.3 · 身份已认证（连接中）";result.ForeColor=Design.Green;detail.Text="持续状态确认 · "+observations+" 次 · 关闭窗口即断开";}));}catch(InvalidOperationException){}
+    try{BeginInvoke(new Action(()=>{if(running!=cancellation||cancellation.IsCancellationRequested||IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){Disconnect();return;}last=tick;Connected=true;currentDirectory=receipt.directory;directoryButton.Enabled=true;if(directoryDialog!=null)directoryDialog.UpdateDirectory(currentDirectory);observations++;result.Text="TLS 1.3 · 身份已认证（连接中）";result.ForeColor=Design.Green;detail.Text="持续状态确认 · "+observations+" 次 · 关闭窗口即断开";}));}catch(InvalidOperationException){}
    }).ConfigureAwait(false);}catch(Exception){}
    try{BeginInvoke(new Action(()=>Finish(cancellation)));}catch(InvalidOperationException){cancellation.Dispose();}
   }
-  void Finish(CancellationTokenSource c){if(IsDisposed||Disposing){c.Dispose();return;}Connected=false;last=0;running=null;result.Text=c.IsCancellationRequested?"已断开":"连接结束或认证被拒绝";result.ForeColor=c.IsCancellationRequested?Design.Muted:Design.Danger;detail.Text="没有任何远控授权；不会自动连接临时组。";consent.Checked=false;SetFields(true);start.Enabled=false;stop.Text="关闭";stop.Enabled=true;c.Dispose();if(closeWhenDone)Close();}
+  void Finish(CancellationTokenSource c){if(IsDisposed||Disposing){c.Dispose();return;}Connected=false;ClearDirectory();last=0;running=null;result.Text=c.IsCancellationRequested?"已断开":"连接结束或认证被拒绝";result.ForeColor=c.IsCancellationRequested?Design.Muted:Design.Danger;detail.Text="没有任何远控授权；不会自动连接临时组。";consent.Checked=false;SetFields(true);start.Enabled=false;stop.Text="关闭";stop.Enabled=true;c.Dispose();if(closeWhenDone)Close();}
  }
 }

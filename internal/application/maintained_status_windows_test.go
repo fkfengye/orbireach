@@ -42,6 +42,9 @@ func (l *countedStatusLease) Check() error {
 	}
 	return e
 }
+func (l *countedStatusLease) Execute(c ports.DirectoryCommand) (ports.DirectoryResponse, error) {
+	return l.inner.(ports.DirectoryConnection).Execute(c)
+}
 func (l *countedStatusLease) Close() { l.inner.Close(); l.parent.closed.Add(1) }
 
 func TestNativeIdentityLogin(t *testing.T) {
@@ -67,7 +70,7 @@ func TestNativeIdentityLogin(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	inner, e := NewProvisionedStatusBinder(registry, ledger, time.Now)
+	inner, e := NewProvisionedDirectoryBinder(registry, ledger, time.Now)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -126,21 +129,54 @@ func TestNativeIdentityLogin(t *testing.T) {
 	if e = os.Rename(staged, certificate); e != nil {
 		t.Fatal(e)
 	}
-	serverDone := make(chan error, 1)
+	peerCSR, peerKey := testCSR(t)
+	peerReq, e := domain.ParseEnrollmentRequest(peerCSR)
+	if e != nil {
+		t.Fatal(e)
+	}
+	peerDER, e := issuer.Issue(peerReq.PublicKeyDER, time.Now())
+	if e != nil {
+		t.Fatal(e)
+	}
+	peerRecord, e := domain.DescribeClientCertificate(peerDER)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = ledger.RecordIssued(peerRecord); e != nil {
+		t.Fatal(e)
+	}
+	serverDone := make(chan error, 3)
 	go func() {
-		for i := 0; i < 2; i++ {
+		for i := 0; i < 3; i++ {
 			c, e := l.AcceptTCP()
 			if e != nil {
 				serverDone <- e
 				return
 			}
-			e = identitytls.ServeProvisionedLoopbackStatus(ctx, c, server, clientCA.roots, binder, 5*time.Second)
-			if i == 0 && e == nil {
-				serverDone <- domain.ErrUnauthorized
-				return
-			}
+			go func() {
+				serverDone <- identitytls.ServeProvisionedLoopbackStatus(ctx, c, server, clientCA.roots, binder, 5*time.Second)
+			}()
 		}
-		serverDone <- nil
+	}()
+	peerCtx, peerCancel := context.WithCancel(ctx)
+	defer peerCancel()
+	peerDone := make(chan error, 1)
+	var softwareApproved atomic.Bool
+	go func() {
+		signed, closed := 0, 0
+		next := ports.DirectoryCommand{Op: "list"}
+		peerDone <- identitytls.MaintainLoopbackDirectory(peerCtx, identitytls.ServiceTrustProfile{Route: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port, ServiceName: "orbireach.test", RootDER: serviceCA.cert.Raw}, peerDER,
+			func() (identitytls.StatusSigner, error) { return &statusTestSigner{peerKey, &signed, &closed}, nil },
+			func() ports.DirectoryCommand { cmd := next; next = ports.DirectoryCommand{Op: "list"}; return cmd },
+			func(_ identitytls.AuthenticatedStatusReceipt, response ports.DirectoryResponse) error {
+				for _, p := range response.Snapshot.Proposals {
+					if p.PeerFingerprint == rec.IdentityID && p.PeerApproved && !p.LocalApproved {
+						next = ports.DirectoryCommand{Op: "approve", Fingerprint: rec.IdentityID, ProposalID: p.ID}
+						softwareApproved.Store(true)
+					}
+				}
+				return nil
+			})
 	}()
 	e = <-finished
 	result, re := os.ReadFile(report)
@@ -148,10 +184,12 @@ func TestNativeIdentityLogin(t *testing.T) {
 	if e != nil || re != nil {
 		t.Fatal(e, re)
 	}
-	if e = <-serverDone; e != nil {
-		t.Fatal(e)
+	peerCancel()
+	<-peerDone
+	for i := 0; i < 3; i++ {
+		<-serverDone
 	}
-	if binder.bound.Load() != 1 || binder.closed.Load() != 1 || binder.checks.Load() < 4 || !registry.HasIdentity(rec.IdentityID) {
-		t.Fatal("actual connection lifecycle mismatch", binder.bound.Load(), binder.closed.Load(), binder.checks.Load())
+	if binder.bound.Load() != 2 || binder.closed.Load() != 2 || binder.checks.Load() < 8 || !registry.HasIdentity(rec.IdentityID) || !softwareApproved.Load() || !registry.Trusted(rec.IdentityID, peerRecord.IdentityID) {
+		t.Fatal("actual pairing lifecycle mismatch", binder.bound.Load(), binder.closed.Load(), binder.checks.Load(), softwareApproved.Load())
 	}
 }

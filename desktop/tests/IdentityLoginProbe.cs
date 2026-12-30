@@ -38,6 +38,39 @@ internal static class IdentityLoginProbe {
     Check(switches==2&&f.Busy&&Find<Label>(f,"identityLoginResult").Text.Contains("TLS 1.3"),"actual native CNG session stays connected across fresh authenticated heartbeats");
     Check(f.Controls.Cast<Control>().All(c=>c.Left>=0&&c.Top>=0&&c.Right<=f.ClientSize.Width&&c.Bottom<=f.ClientSize.Height),"login fits at DPI "+f.DeviceDpi);
     Capture(f,Path.Combine(Path.GetDirectoryName(args[0]),"identity-login.png"));
+    bool paired=false;int phase=0,ticks=0;Exception error=null;
+    using(var driver=new System.Windows.Forms.Timer(){Interval=100}){
+     driver.Tick+=(s,e)=>{
+      var directory=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>x.Controls.Find("directoryPeers",true).Length==1);
+      if(directory==null)return;
+      try{
+       if(++ticks>200)throw new Exception("Directory UI timeout phase "+phase);
+       var peers=Find<ListView>(directory,"directoryPeers");var requests=Find<ListView>(directory,"directoryProposals");
+       if(phase==0&&peers.Items.Count==1){
+        peers.Items[0].Selected=true;Check(Find<Button>(directory,"directoryInvite").Enabled,"actual directory contains second independently authenticated device");
+        Find<Button>(directory,"directoryInvite").PerformClick();phase=1;
+       }else if(phase==1&&requests.Items.Count==1){
+        requests.Items[0].Selected=true;phase=2;
+        Find<Button>(directory,"directoryReview").PerformClick();
+       }else if(phase==2){
+        var approval=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>x.Controls.Find("pairFingerprintConfirmed",true).Length==1);
+        if(approval!=null){
+         var confirm=Find<CheckBox>(approval,"pairFingerprintConfirmed");var approve=Find<Button>(approval,"pairApprove");
+         Check(!approve.Enabled,"actual pairing dialog requires independent fingerprint confirmation");
+         confirm.Checked=true;Check(approve.Enabled,"explicit fingerprint confirmation enables approval");phase=3;approve.PerformClick();
+        }
+       }else if(phase==3&&peers.Items.Count==1&&peers.Items[0].SubItems[1].Text=="已配对"){
+        paired=true;Check(requests.Items.Count==0,"both authenticated participants approved and directory displays paired");
+        Capture(directory,Path.Combine(Path.GetDirectoryName(args[0]),"device-directory.png"));
+        driver.Stop();directory.Close();
+       }
+      }catch(Exception ex){error=ex;driver.Stop();directory.Close();}
+     };
+     driver.Start();Find<Button>(f,"identityLoginDirectory").PerformClick();driver.Stop();
+    }
+    if(error!=null)throw error;
+    Check(paired,"actual normal login opens device directory and explicit pairing succeeds");
+
     Find<Button>(f,"identityLoginStop").PerformClick();Check(!f.Connected,"disconnect hides connected state immediately");Wait(()=>!f.Busy);
     Check(!f.Connected&&!consent.Checked&&!start.Enabled,"disconnect retires authorization and resets consent");
     f.Close();

@@ -11,6 +11,7 @@ import (
 	"universalremote/internal/adapters/identitytls"
 	"universalremote/internal/adapters/windowscng"
 	"universalremote/internal/domain"
+	"universalremote/internal/ports"
 )
 
 // The requested service, CA and public certificate are chosen in the native
@@ -24,6 +25,12 @@ type loginRequest struct {
 }
 
 func runStatusLogin(in io.Reader, out io.Writer, test bool) error {
+	return runLogin(in, out, test, false)
+}
+func runDirectoryLogin(in io.Reader, out io.Writer, test bool) error {
+	return runLogin(in, out, test, true)
+}
+func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 	scan := bufio.NewScanner(in)
 	scan.Buffer(make([]byte, 4096), 32768)
 	if !scan.Scan() {
@@ -43,16 +50,52 @@ func runStatusLogin(in io.Reader, out io.Writer, test bool) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// Closed parent pipe or any unexpected follow-up aborts the live lease.
-	go func() { scan.Scan(); cancel() }()
-	return identitytls.MaintainLoopbackStatus(ctx, request.ServiceTrustProfile, request.Certificate,
-		func() (identitytls.StatusSigner, error) {
-			if test {
-				return windowscng.OpenDisposableStatusSigner(request.KeyName)
+	// Closed parent pipe, malformed command or command overflow aborts
+	// the connection. Status-only callers still accept no follow-up input.
+	commands := make(chan ports.DirectoryCommand, 1)
+	go func() {
+		defer cancel()
+		for scan.Scan() {
+			if !directory {
+				return
 			}
-			return windowscng.OpenLocalIdentityStatusSigner()
-		},
-		func(receipt identitytls.AuthenticatedStatusReceipt) error {
+			var cmd ports.DirectoryCommand
+			if e := decodeStrict(bytes.NewReader(scan.Bytes()), &cmd, map[string]bool{"op": true, "peerId": true, "fingerprint": true, "proposalId": true}); e != nil || !cmd.Valid() {
+				return
+			}
+			select {
+			case commands <- cmd:
+			case <-ctx.Done():
+				return
+			default:
+				return
+			}
+		}
+	}()
+	open := func() (identitytls.StatusSigner, error) {
+		if test {
+			return windowscng.OpenDisposableStatusSigner(request.KeyName)
+		}
+		return windowscng.OpenLocalIdentityStatusSigner()
+	}
+	if !directory {
+		return identitytls.MaintainLoopbackStatus(ctx, request.ServiceTrustProfile, request.Certificate, open, func(receipt identitytls.AuthenticatedStatusReceipt) error {
 			return json.NewEncoder(out).Encode(receipt)
+		})
+	}
+	return identitytls.MaintainLoopbackDirectory(ctx, request.ServiceTrustProfile, request.Certificate, open,
+		func() ports.DirectoryCommand {
+			select {
+			case cmd := <-commands:
+				return cmd
+			default:
+				return ports.DirectoryCommand{Op: "list"}
+			}
+		},
+		func(receipt identitytls.AuthenticatedStatusReceipt, response ports.DirectoryResponse) error {
+			return json.NewEncoder(out).Encode(struct {
+				identitytls.AuthenticatedStatusReceipt
+				Directory ports.DirectoryResponse `json:"directory"`
+			}{receipt, response})
 		})
 }

@@ -27,12 +27,18 @@ func (s *Service) beginPairing(token, peerID string) (pairingProposal, error) {
 	return s.beginPairingAs(legacyActor(token), peerID)
 }
 func (s *Service) beginPairingAs(ref actorRef, peerID string) (pairingProposal, error) {
+	return s.beginPairingAsExpected(ref, peerID, "")
+}
+func (s *Service) beginPairingAsExpected(ref actorRef, peerID, expected string) (pairingProposal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
 	actor, peer, err := s.pairParticipants(ref, peerID)
 	if err != nil {
 		return pairingProposal{}, err
+	}
+	if expected != "" && peer.identityID != expected {
+		return pairingProposal{}, ErrUnauthorized
 	}
 	if s.canView(actor, peer) {
 		return pairingProposal{}, ErrConflict
@@ -64,6 +70,9 @@ func (s *Service) decidePairing(token, id string, accept bool) error {
 	return s.decidePairingAs(legacyActor(token), id, accept)
 }
 func (s *Service) decidePairingAs(ref actorRef, id string, accept bool) error {
+	return s.decidePairingAsExpected(ref, id, accept, "")
+}
+func (s *Service) decidePairingAsExpected(ref actorRef, id string, accept bool, expected string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
@@ -77,6 +86,9 @@ func (s *Service) decidePairingAs(ref actorRef, id string, accept bool) error {
 	p, ok := s.trust.proposals[id]
 	if !ok || !s.currentPairing(p) || actor.device.ID != p.A && actor.device.ID != p.B {
 		return ErrNotFound
+	}
+	if expected != "" && ((actor.device.ID == p.A && expected != p.BIdentity) || (actor.device.ID == p.B && expected != p.AIdentity)) {
+		return ErrUnauthorized
 	}
 	if !accept {
 		delete(s.trust.proposals, id)

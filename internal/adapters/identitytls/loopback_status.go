@@ -135,6 +135,33 @@ func serveLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certifica
 			}
 			return err
 		}
+		if op[0] == directoryOp {
+			dir, ok := lease.(ports.DirectoryConnection)
+			if minVersion != tls.VersionTLS13 || !ok {
+				return domain.ErrUnauthorized
+			}
+			var command ports.DirectoryCommand
+			if err = readDirectoryFrame(secure, &command, maxDirectoryRequest); err != nil {
+				return err
+			}
+			if !command.Valid() {
+				return domain.ErrInvalid
+			}
+			response, e := dir.Execute(command)
+			if e != nil {
+				return e
+			}
+			if err = setDeadline(); err != nil {
+				return err
+			}
+			if err = lease.Check(); err != nil {
+				return err
+			}
+			if err = writeDirectoryFrame(secure, response, maxDirectoryResponse); err != nil {
+				return err
+			}
+			continue
+		}
 		if op[0] != 0x51 {
 			return domain.ErrInvalid
 		}

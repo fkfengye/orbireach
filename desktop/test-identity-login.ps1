@@ -19,7 +19,7 @@ if($OutputName){
 }
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $exe=Join-Path $out 'IdentityLoginProbe.exe'
-$files=@('desktop/tests/IdentityLoginProbe.cs','desktop/src/IdentityLoginDialog.cs','desktop/src/LocalIdentityLogin.cs','desktop/src/LocalServiceTrust.cs','desktop/src/LocalIdentity.cs','desktop/src/CertificateInspector.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('desktop/tests/IdentityLoginProbe.cs','desktop/src/IdentityLoginDialog.cs','desktop/src/AuthenticatedDirectory.cs','desktop/src/DeviceDirectoryDialog.cs','desktop/src/PairingConsentDialog.cs','desktop/src/LocalIdentityLogin.cs','desktop/src/LocalServiceTrust.cs','desktop/src/LocalIdentity.cs','desktop/src/CertificateInspector.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$exe) /win32manifest:desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll $files
 if($LASTEXITCODE -ne 0){throw 'Identity login probe build failed'}
 Copy-Item -LiteralPath 'desktop/assets/RemoteLink.exe.config' -Destination ($exe+'.config')

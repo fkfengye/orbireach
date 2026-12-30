@@ -33,7 +33,7 @@ func main() {
 	cert := flag.String("cert", "", "TLS certificate file (trusted by clients)")
 	key := flag.String("key", "", "TLS key file")
 	stun := flag.String("stun", "", "optional operator-approved STUN URL; no third-party default")
-	identityConfig := flag.String("identity-config", "", "explicit identity deployment JSON (loopback status only)")
+	identityConfig := flag.String("identity-config", "", "explicit identity deployment JSON (loopback status and pairing only)")
 	identityAction := flag.String("identity-action", "", "check, init, admit, revoke or serve")
 	identityCert := flag.String("identity-cert", "", "public client certificate DER for offline admission")
 	identityDigest := flag.String("identity-digest", "", "independently verified full certificate SHA-256")

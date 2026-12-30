@@ -72,6 +72,13 @@ func run(in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(identitytls.VerifyServiceTrust(context.Background(), p))
 }
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "--authenticated-directory-login" || os.Args[1] == "--authenticated-directory-login-test") {
+		if e := runDirectoryLogin(os.Stdin, os.Stdout, os.Args[1] == "--authenticated-directory-login-test"); e != nil {
+			fmt.Fprintln(os.Stderr, "authenticated directory login ended")
+			os.Exit(2)
+		}
+		return
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "--authenticated-status-login" || os.Args[1] == "--authenticated-status-login-test") {
 		if e := runStatusLogin(os.Stdin, os.Stdout, os.Args[1] == "--authenticated-status-login-test"); e != nil {
 			fmt.Fprintln(os.Stderr, "authenticated status login ended")
