@@ -23,6 +23,15 @@ const maxStatusIdle = 5 * time.Second
 // TLS state is converted to a single proof only after successful handshake and
 // client readiness. Cancellation closes the underlying socket, even mid-read.
 func ServeLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration) error {
+	return serveLoopbackStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS12)
+}
+
+// Provisioned service deliberately accepts TLS 1.3 only.
+func ServeProvisionedLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration) error {
+	return serveLoopbackStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS13)
+}
+
+func serveLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration, minVersion uint16) error {
 	if raw == nil {
 		return domain.ErrInvalid
 	}
@@ -51,7 +60,7 @@ func ServeLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certifica
 		Certificates:           []tls.Certificate{server},
 		ClientCAs:              trustedRoots,
 		ClientAuth:             tls.RequireAndVerifyClientCert,
-		MinVersion:             tls.VersionTLS12,
+		MinVersion:             minVersion,
 		MaxVersion:             tls.VersionTLS13,
 		SessionTicketsDisabled: true,
 	})

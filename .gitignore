@@ -29,6 +29,8 @@ desktop/vendor/*
 # Local identity catalog recovery files
 *.v1-backup
 .identity-*.tmp
+# Explicit local service deployment (keep real profiles outside the repository)
+/deployment-local/
 # Credentials and local settings
 *.csr
 *.cer

@@ -50,7 +50,7 @@ func (s *certificateEnrollment) clock() (time.Time, error) {
 	if n.After(s.lastWall) {
 		s.lastWall = n
 	}
-	if s.degraded || s.ledger == nil || s.signer == nil {
+	if s.degraded || s.ledger == nil {
 		return n, ErrCertificateLedgerUnavailable
 	}
 	for id, p := range s.pending {
@@ -66,6 +66,9 @@ func (s *certificateEnrollment) begin(csr []byte) (enrollmentProposal, error) {
 	now, e := s.clock()
 	if e != nil {
 		return enrollmentProposal{}, e
+	}
+	if s.signer == nil {
+		return enrollmentProposal{}, ErrUnauthorized
 	}
 	request, e := domain.ParseEnrollmentRequest(csr)
 	if e != nil {
@@ -97,6 +100,9 @@ func (s *certificateEnrollment) decide(id, digest, fingerprint string, approve b
 	now, e := s.clock()
 	if e != nil {
 		return nil, e
+	}
+	if s.signer == nil {
+		return nil, ErrUnauthorized
 	}
 	pending, ok := s.pending[id]
 	if !ok {

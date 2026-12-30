@@ -33,7 +33,31 @@ func main() {
 	cert := flag.String("cert", "", "TLS certificate file (trusted by clients)")
 	key := flag.String("key", "", "TLS key file")
 	stun := flag.String("stun", "", "optional operator-approved STUN URL; no third-party default")
+	identityConfig := flag.String("identity-config", "", "explicit identity deployment JSON (loopback status only)")
+	identityAction := flag.String("identity-action", "", "check, init, admit, revoke or serve")
+	identityCert := flag.String("identity-cert", "", "public client certificate DER for offline admission")
+	identityDigest := flag.String("identity-digest", "", "independently verified full certificate SHA-256")
+	identityFingerprint := flag.String("identity-fingerprint", "", "independently verified full device public-key SHA-256")
 	flag.Parse()
+	identitySelected, previewSelected := false, false
+	flag.Visit(func(f *flag.Flag) {
+		if strings.HasPrefix(f.Name, "identity-") {
+			identitySelected = true
+		} else {
+			previewSelected = true
+		}
+	})
+	if identitySelected {
+		if previewSelected || flag.NArg() != 0 || *identityConfig == "" {
+			fail(fmt.Errorf("identity deployment must be explicitly selected without preview flags"))
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		if e := runIdentityDeployment(ctx, *identityConfig, *identityAction, *identityCert, *identityDigest, *identityFingerprint, os.Stdout); e != nil {
+			fail(e)
+		}
+		return
+	}
 	desktopMode = *desktop
 	host, _, e := net.SplitHostPort(*addr)
 	if e != nil {
