@@ -41,6 +41,10 @@ namespace RemoteLink {
   DirectoryProposal SelectedProposal(){return snapshot==null||proposals.SelectedItems.Count!=1?null:snapshot.proposals.FirstOrDefault(p=>p.id==(string)proposals.SelectedItems[0].Tag);}
   void Buttons(){var p=SelectedPeer();var q=SelectedProposal();connect.Enabled=viewer.CanRequest(p);invite.Enabled=p!=null&&!p.paired&&!snapshot.proposals.Any(v=>v.peerFingerprint==p.fingerprint);revoke.Enabled=p!=null&&p.paired;review.Enabled=q!=null&&q.Deadline>DateTimeOffset.UtcNow;}
   internal void SetConnecting(){header.Text="正在连接设备服务…";status.Text="请稍候";}
+  internal void SetDisconnected(string explanation){
+   UpdateDirectory(null);
+   status.Text=explanation;
+  }
   void RefreshView(){if(IsDisposed||Disposing)return;syncing=true;receive.Checked=viewer.ReceiveEnabled;receive.Enabled=snapshot!=null;syncing=false;viewState.Text=viewer.Status;acceptView.Enabled=declineView.Enabled=viewer.Incoming;endView.Enabled=viewer.HasSession;Buttons();}
  internal void UpdateDirectory(DirectoryResponse response,long observedTick=0){
    if(IsDisposed||Disposing)return;

@@ -256,6 +256,8 @@ func TestPackagedIdentityDeploymentCLI(t *testing.T) {
 	call(false, "-identity-config=", "-identity-action=")
 	call(false, "-identity-action", "check")
 	call(false, "-identity-action", "init", "-listen", "127.0.0.1:0")
+	call(false, "-identity-action", "serve", "-identity-issuer-key", "not-a-runtime-key")
+	call(false, "-identity-action", "issue", "-identity-cert", certPath)
 	call(true, "-identity-action", "init")
 	call(true, "-identity-action", "check")
 	call(false, "-identity-action", "init")

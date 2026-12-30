@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -14,6 +15,28 @@ internal static class IdentityLoginProbe {
  static void Wait(Func<bool> test){for(int i=0;i<300;i++){Application.DoEvents();if(test())return;Thread.Sleep(50);}throw new Exception("UI wait timeout");}
  static void Show(Form f){f.ShowInTaskbar=false;f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-1900,-1900);f.Opacity=0;f.Show();Application.DoEvents();}
  static void Capture(Form f,string path){using(var bmp=new Bitmap(f.Width,f.Height)){bmp.SetResolution(f.DeviceDpi,f.DeviceDpi);f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(path);}}
+ // 模拟桌面辅助程序缺失。必须可定位失败且不泄露路径或公钥，不能保留可操作状态。
+ static void CheckDirectoryFailure(ManagedDeviceProfile profile,ILocalIdentityStore store){
+  var missing=new LocalIdentityLogin(Path.Combine(Path.GetTempPath(),"private-path-"+Guid.NewGuid().ToString("N")+".exe"),"test");
+  string message=null;bool disabled=false;var timeout=Stopwatch.StartNew();
+  using(var owner=new Form())
+  using(var driver=new System.Windows.Forms.Timer(){Interval=100}){
+   Show(owner);
+   driver.Tick+=(s,e)=>{
+    var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>x.Controls.Find("directoryPeers",true).Length==1);
+    if(dialog==null)return;
+    var value=Find<Label>(dialog,"directoryResult").Text;
+    if(value=="请稍候" && timeout.ElapsedMilliseconds<8000)return;
+    message=value;
+    disabled=!Find<Button>(dialog,"directoryInvite").Enabled;
+    driver.Stop();dialog.Close();
+   };
+   driver.Start();
+   ManagedDevicesWindow.Show(owner,profile,()=>System.Threading.Tasks.Task.FromResult(0),store,missing);
+  }
+  Check(disabled&&message!=null&&message.Contains("诊断号")&&!message.Contains(profile.fingerprint)
+   &&!message.Contains("private-path"),"managed connection failure stops access and shows only a diagnostic reference");
+ }
  [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   string keyName="OrbiReach.statusdiag."+Guid.NewGuid().ToString("N");var provider=CngProvider.MicrosoftSoftwareKeyStorageProvider;
@@ -30,6 +53,12 @@ internal static class IdentityLoginProbe {
     Check(!f.Busy&&!start.Enabled&&!consent.Enabled&&switches==0,"opening secure login does not connect or switch preview");
     Find<TextBox>(f,"identityLoginPort").Text=args[2];Find<TextBox>(f,"identityLoginName").Text="wrong.test";
     Find<Button>(f,"identityLoginRoot").PerformClick();Find<Button>(f,"identityLoginCert").PerformClick();
+    // 只记录选择阶段，避免让偶发的证书检查失败看起来像同意框逻辑出错。
+    if(!consent.Enabled){
+     bool rootReady=Find<TextBox>(f,"identityLoginRootHash").Text.Length>0;
+     bool certReady=Find<TextBox>(f,"identityLoginCertHash").Text.Length>0;
+     report.Add("Consent unavailable. CA displayed="+rootReady+", device certificate displayed="+certReady);
+    }
     Check(!start.Enabled&&consent.Enabled,"public certificate and CA selection require separate explicit consent");
     Check(Find<TextBox>(f,"identityLoginFingerprint").Text.Replace(Environment.NewLine,"")==identity.Fingerprint,"persistent identity fingerprint matches supplied public certificate");
     consent.Checked=true;Check(start.Enabled,"checked consent permits explicit login");
@@ -103,6 +132,7 @@ internal static class IdentityLoginProbe {
    }
    if(quickError!=null)throw quickError;
    Check(opened&&quick==1,"one-click managed device connection succeeds");
+   CheckDirectoryFailure(profile,store);
    File.WriteAllLines(args[0],report);return 0;
   }catch(Exception e){report.Add("FAIL "+e);File.WriteAllLines(args[0],report);return 1;}
   finally{if(CngKey.Exists(keyName,provider,CngKeyOpenOptions.UserKey)){using(var key=CngKey.Open(keyName,provider,CngKeyOpenOptions.UserKey))key.Delete();}}

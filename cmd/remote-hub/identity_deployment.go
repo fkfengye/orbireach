@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
@@ -26,12 +27,13 @@ import (
 // Explicit, local-only deployment composition. The CA signing keys are never
 // required here. No automatic CA generation, legacy fallback or remote API.
 type deploymentConfig struct {
-	Version           int    `json:"version"`
-	Listen            string `json:"listen"`
-	ServiceName       string `json:"serviceName"`
-	ServiceRootDigest string `json:"serviceRootDigest"`
-	ClientRootDigest  string `json:"clientRootDigest"`
-	AllowedNetwork    string `json:"allowedNetwork,omitempty"`
+	Version           int      `json:"version"`
+	Listen            string   `json:"listen"`
+	ServiceName       string   `json:"serviceName"`
+	ServiceRootDigest string   `json:"serviceRootDigest"`
+	ClientRootDigest  string   `json:"clientRootDigest"`
+	AllowedNetwork    string   `json:"allowedNetwork,omitempty"`
+	AllowedPeers      []string `json:"allowedPeers,omitempty"`
 }
 type identityDeployment struct {
 	cfg          deploymentConfig
@@ -39,6 +41,7 @@ type identityDeployment struct {
 	server       tls.Certificate
 	roots        *x509.CertPool
 	serviceUntil time.Time
+	logger       *slog.Logger
 }
 
 func boundedFile(path string, limit int64) ([]byte, error) {
@@ -62,56 +65,103 @@ func boundedFile(path string, limit int64) ([]byte, error) {
 }
 
 func parseDeploymentConfig(raw []byte) (deploymentConfig, error) {
+	cfg, seen, err := decodeDeploymentConfig(raw)
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, validateDeploymentConfig(cfg, seen)
+}
+
+func decodeDeploymentConfig(raw []byte) (deploymentConfig, map[string]bool, error) {
 	var cfg deploymentConfig
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	token, e := dec.Token()
 	if e != nil || token != json.Delim('{') {
-		return cfg, domain.ErrInvalid
+		return cfg, nil, domain.ErrInvalid
 	}
 	seen := map[string]bool{}
-	fields := map[string]any{"version": &cfg.Version, "listen": &cfg.Listen, "serviceName": &cfg.ServiceName, "serviceRootDigest": &cfg.ServiceRootDigest, "clientRootDigest": &cfg.ClientRootDigest, "allowedNetwork": &cfg.AllowedNetwork}
+	fields := map[string]any{
+		"version":           &cfg.Version,
+		"listen":            &cfg.Listen,
+		"serviceName":       &cfg.ServiceName,
+		"serviceRootDigest": &cfg.ServiceRootDigest,
+		"clientRootDigest":  &cfg.ClientRootDigest,
+		"allowedNetwork":    &cfg.AllowedNetwork,
+		"allowedPeers":      &cfg.AllowedPeers,
+	}
 	for dec.More() {
 		k, e := dec.Token()
 		name, ok := k.(string)
 		target, known := fields[name]
 		if e != nil || !ok || !known || seen[name] {
-			return cfg, domain.ErrInvalid
+			return cfg, nil, domain.ErrInvalid
 		}
 		seen[name] = true
 		// null is rejected by checking the final required value below.
 		if e = dec.Decode(target); e != nil {
-			return cfg, domain.ErrInvalid
+			return cfg, nil, domain.ErrInvalid
 		}
 	}
 	if token, e = dec.Token(); e != nil || token != json.Delim('}') {
-		return cfg, domain.ErrInvalid
+		return cfg, nil, domain.ErrInvalid
 	}
 	if _, e = dec.Token(); e != io.EOF || !seen["version"] || !seen["listen"] || !seen["serviceName"] || !seen["serviceRootDigest"] || !seen["clientRootDigest"] {
-		return cfg, domain.ErrInvalid
+		return cfg, nil, domain.ErrInvalid
 	}
+	return cfg, seen, nil
+}
+
+func validateDeploymentConfig(cfg deploymentConfig, seen map[string]bool) error {
 	host, port, e := net.SplitHostPort(cfg.Listen)
 	addr, addrErr := netip.ParseAddr(host)
 	p, portErr := strconv.Atoi(port)
 	if e != nil || addrErr != nil || addr.Zone() != "" || portErr != nil || p < 0 || p > 65535 || strconv.Itoa(p) != port ||
 		!domain.ValidCertificateDigest(cfg.ServiceRootDigest) || !domain.ValidCertificateDigest(cfg.ClientRootDigest) || cfg.ServiceRootDigest == cfg.ClientRootDigest || cfg.ServiceName == "" {
-		return cfg, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
 	switch cfg.Version {
 	case 1:
-		if !addr.IsLoopback() || seen["allowedNetwork"] {
-			return cfg, domain.ErrInvalid
+		if !addr.IsLoopback() || seen["allowedNetwork"] || seen["allowedPeers"] {
+			return domain.ErrInvalid
 		}
 	case 2:
-		if !seen["allowedNetwork"] {
-			return cfg, domain.ErrInvalid
+		if !seen["allowedNetwork"] || seen["allowedPeers"] {
+			return domain.ErrInvalid
 		}
-		if _, e = identitytls.NewLANScope(host, cfg.AllowedNetwork); e != nil {
-			return cfg, e
+		if _, e = cfg.lanScope(); e != nil {
+			return e
+		}
+	case 3:
+		if !seen["allowedPeers"] || seen["allowedNetwork"] {
+			return domain.ErrInvalid
+		}
+		if _, e = cfg.lanScope(); e != nil {
+			return e
 		}
 	default:
-		return cfg, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
-	return cfg, nil
+	return nil
+}
+
+// isLAN 保留 v2 网段配置，同时允许 v3 逐一批准来源。
+func (cfg deploymentConfig) isLAN() bool {
+	return cfg.Version == 2 || cfg.Version == 3
+}
+
+func (cfg deploymentConfig) lanScope() (identitytls.LANScope, error) {
+	host, _, err := net.SplitHostPort(cfg.Listen)
+	if err != nil {
+		return identitytls.LANScope{}, err
+	}
+	switch cfg.Version {
+	case 2:
+		return identitytls.NewLANScope(host, cfg.AllowedNetwork)
+	case 3:
+		return identitytls.NewExactLANScope(host, cfg.AllowedPeers)
+	default:
+		return identitytls.LANScope{}, domain.ErrInvalid
+	}
 }
 
 func loadDeployment(path string) (*identityDeployment, error) {
@@ -162,7 +212,9 @@ func loadDeployment(path string) (*identityDeployment, error) {
 	if root.NotAfter.Before(until) {
 		until = root.NotAfter
 	}
-	return &identityDeployment{cfg: cfg, dir: dir, server: server, roots: roots, serviceUntil: until}, nil
+	return &identityDeployment{cfg: cfg, dir: dir, server: server, roots: roots, serviceUntil: until,
+		logger: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+	}, nil
 }
 
 // Exclusive-create lock for cooperative local operators. A crash requires
@@ -276,12 +328,9 @@ func (d *identityDeployment) serve(ctx context.Context, l *net.TCPListener, b po
 	}
 	defer l.Close()
 	var scope identitytls.LANScope
-	if d.cfg.Version == 2 {
-		host, _, e := net.SplitHostPort(d.cfg.Listen)
-		if e != nil {
-			return e
-		}
-		scope, e = identitytls.NewLANScope(host, d.cfg.AllowedNetwork)
+	if d.cfg.isLAN() {
+		var e error
+		scope, e = d.cfg.lanScope()
 		if e != nil || !scope.AllowsListener(l.Addr()) {
 			return domain.ErrUnauthorized
 		}
@@ -311,14 +360,14 @@ func (d *identityDeployment) serve(ctx context.Context, l *net.TCPListener, b po
 			go func() {
 				defer active.Done()
 				defer func() { <-slots }()
-				if d.cfg.Version == 2 {
-					_ = identitytls.ServeProvisionedLANStatus(child, c, d.server, d.roots, b, 5*time.Second, scope)
-				} else {
-					_ = identitytls.ServeProvisionedLoopbackStatus(child, c, d.server, d.roots, b, 5*time.Second)
-				}
+				d.serveConnection(child, c, b, scope)
 			}()
 		default:
-			c.Close()
+			if closeErr := c.Close(); closeErr != nil {
+				d.logger.Warn("directory.capacity", "reason", "close_failed")
+			} else {
+				d.logger.Warn("directory.capacity", "reason", "busy")
+			}
 		}
 	}
 }
@@ -385,9 +434,12 @@ func runIdentityDeployment(ctx context.Context, config, action, certPath, digest
 		}
 		defer l.Close()
 		fmt.Fprintf(out, "OrbiReach authenticated status and device directory | %s | %s | TLS 1.3\n", l.Addr(), d.cfg.ServiceName)
-		if d.cfg.Version == 2 {
+		switch d.cfg.Version {
+		case 2:
 			fmt.Fprintf(out, "Foreground private LAN service | allowed sources: %s | Ctrl+C stops all connections. No public listener or preview fallback.\n", d.cfg.AllowedNetwork)
-		} else {
+		case 3:
+			fmt.Fprintf(out, "Foreground private LAN service | exact approved sources: %d | Ctrl+C stops all connections. No public listener or preview fallback.\n", len(d.cfg.AllowedPeers))
+		default:
 			fmt.Fprintln(out, "Foreground loopback service; Ctrl+C stops all connections. No preview fallback.")
 		}
 		return d.serve(ctx, l, b)
@@ -402,7 +454,7 @@ func runIdentityDeployment(ctx context.Context, config, action, certPath, digest
 // from the explicitly provisioned service. A currently admitted exact client
 // certificate is required. No private key or bearer secret leaves this tool.
 func (d *identityDeployment) exportMobileProfile(der []byte, digest, identity string, out io.Writer) error {
-	if d.cfg.Version != 2 {
+	if !d.cfg.isLAN() {
 		return fmt.Errorf("mobile profile requires explicit private LAN configuration")
 	}
 	host, portText, e := net.SplitHostPort(d.cfg.Listen)

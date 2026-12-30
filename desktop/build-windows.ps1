@@ -1,4 +1,4 @@
-param(
+﻿param(
  [ValidatePattern('^dist-v[0-9]\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|[1-9][0-9])-dev(?:-[a-z0-9]+)*$')][string]$OutputName,
  [ValidatePattern('^dev(?:-[a-z0-9]+)*$')][string]$Feature='dev',
  [switch]$MarkLatestDev
@@ -17,12 +17,13 @@ $expectedPlatform=Join-Path $repo 'artifacts\windows\x64'
 if($platform -ne $expectedPlatform){throw 'Unexpected resolved build root'}
 # Serialize daily number allocation through final publication. An exclusive
 # file handle is automatically released if a build process exits.
-$numberLock=[System.IO.File]::Open((Join-Path $platform '.build-number.lock'),[System.IO.FileMode]::OpenOrCreate,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None)
+. (Join-Path $PSScriptRoot 'windows-build-number.ps1')
+$numberLock=Open-BuildNumberLock -Repo $repo
 try{
- . (Join-Path $PSScriptRoot 'windows-build-number.ps1')
  $today=Get-Date
- if([string]::IsNullOrWhiteSpace($OutputName)){$OutputName=Get-NextWindowsBuildName -Platform $platform -Date $today -Feature $Feature}
- else{$OutputName=Get-NextWindowsBuildName -Platform $platform -Date $today -Feature $Feature -ExplicitName $OutputName}
+ $androidRelease=Join-Path $repo 'releases\android\universal'
+ $windowsRelease=Join-Path $repo 'releases\windows\x64'
+ $OutputName=Get-NextBuildName -Platform $platform -AndroidRelease $androidRelease -WindowsRelease $windowsRelease -Date $today -Feature $Feature -ExplicitName $OutputName
  $env:ORBIREACH_BUILD_FULL_DATE=$today.ToString('yyyy-MM-dd')
  $Version=$OutputName
  $target=Join-Path $platform $OutputName

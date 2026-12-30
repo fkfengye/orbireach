@@ -2,7 +2,8 @@
  [Parameter(Mandatory=$true)][string]$SdkRoot,
  [Parameter(Mandatory=$true)][string]$JavaHome,
  [Parameter(Mandatory=$true)][ValidatePattern('^dist-v[0-9]\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}-dev(?:-[a-z0-9]+)*$')][string]$OutputName,
- [string]$ConscryptAar
+ [string]$ConscryptAar,
+ [string]$JavacHome
 )
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -13,7 +14,9 @@ $env:JAVA_HOME=$JavaHome
 $env:PATH=(Join-Path $JavaHome 'bin')+';'+$env:PATH
 $tools=Join-Path $SdkRoot 'build-tools\35.0.0'
 $androidJar=Join-Path $SdkRoot 'platforms\android-35\android.jar'
-$javac=Join-Path $JavaHome 'bin\javac.exe'
+# 允许用 JDK 8 严格检查源码，同时让 D8 和签名工具使用较新版本。
+if(!$JavacHome){$JavacHome=$JavaHome}
+$javac=Join-Path (Resolve-Path -LiteralPath $JavacHome).Path 'bin\javac.exe'
 $lambdaStubs=Join-Path $tools 'core-lambda-stubs.jar'
 $aapt=Join-Path $tools 'aapt2.exe'
 $d8=Join-Path $tools 'd8.bat'
@@ -23,6 +26,10 @@ $keytool=Join-Path $JavaHome 'bin\keytool.exe'
 foreach($exe in @($androidJar,$lambdaStubs,$javac,$aapt,$d8,$align,$signer,$keytool)){if(!(Test-Path -LiteralPath $exe)){throw "Missing build component: $exe"}}
 $releases=Join-Path $repo 'releases\android\universal'
 New-Item -ItemType Directory -Force -Path $releases | Out-Null
+. (Join-Path $repo 'desktop\windows-build-number.ps1')
+$numberLock=Open-BuildNumberLock -Repo $repo
+try{
+ $OutputName=Get-NextBuildName -Platform (Join-Path $repo 'artifacts\windows\x64') -AndroidRelease $releases -WindowsRelease (Join-Path $repo 'releases\windows\x64') -Date (Get-Date) -ExplicitName $OutputName
 $final=Join-Path $releases ($OutputName+'.apk')
 if((Test-Path -LiteralPath $final) -or (Test-Path -LiteralPath ($final+'.sha256'))){throw 'APK output exists; will not overwrite'}
 $stage=Join-Path $repo ('.cache\android-apk-builds\'+[Guid]::NewGuid().ToString('N'))
@@ -44,7 +51,7 @@ with zipfile.ZipFile(os.environ['ORBIREACH_CONSCRYPT_AAR']) as z:
 '@ | python -
 if($LASTEXITCODE -ne 0){throw 'Conscrypt class extraction failed'}
 $javafiles=Get-ChildItem -LiteralPath (Join-Path $android 'app\src\main\java') -Recurse -Filter '*.java' | ForEach-Object FullName
-& $javac -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -classpath $conscryptJar -d $classes $javafiles
+& $javac -Xlint:all -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -classpath $conscryptJar -d $classes $javafiles
 if($LASTEXITCODE -ne 0){throw 'Native Java app compilation failed'}
 $compiled=Get-ChildItem -LiteralPath $classes -Recurse -Filter '*.class' | ForEach-Object FullName
 & $d8 --release --min-api 26 --lib $androidJar --output $dex $compiled $conscryptJar
@@ -52,10 +59,17 @@ if($LASTEXITCODE -ne 0){throw 'DEX compilation failed'}
 $manifest=Join-Path $stage 'AndroidManifest.xml'
 $source=(Get-Content -LiteralPath (Join-Path $android 'app\src\main\AndroidManifest.xml') -Raw)
 $version=$OutputName.Substring(6)
-$source=$source.Replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.orbireach.mobile" android:versionCode="2" android:versionName="'+$version+'">'))
+# 两条打包路径共用升级版本号，避免直接构建时与 Gradle 不一致。
+$gradle=Get-Content -LiteralPath (Join-Path $android 'app\build.gradle') -Raw -Encoding UTF8
+$codes=[regex]::Matches($gradle,'(?m)^\s*versionCode\s+([1-9][0-9]*)\s*$')
+if($codes.Count -ne 1){throw 'Expected one numeric versionCode in app/build.gradle'}
+$versionCode=[int]$codes[0].Groups[1].Value
+$source=$source.Replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.orbireach.mobile" android:versionCode="'+$versionCode+'" android:versionName="'+$version+'">'))
 [System.IO.File]::WriteAllText($manifest,$source,(New-Object System.Text.UTF8Encoding($false)))
 $base=Join-Path $stage 'base.apk'
-& $aapt link -I $androidJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 35 -o $base
+# 某些 Windows 版 aapt2 对含中文的绝对路径会误报文件不存在。
+$resourceJar=Resolve-Path -LiteralPath $androidJar -Relative
+& $aapt link -I $resourceJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 35 -o $base
 if($LASTEXITCODE -ne 0){throw 'APK resource link failed'}
 $env:ORBIREACH_APK_BASE=$base
 $env:ORBIREACH_APK_DEX=$dex
@@ -103,3 +117,5 @@ $sha=(Get-FileHash -Algorithm SHA256 -LiteralPath $final).Hash.ToLowerInvariant(
 [System.IO.File]::WriteAllText(($final+'.sha256'),($sha+'  '+(Split-Path -Leaf $final)+"`n"),(New-Object System.Text.UTF8Encoding($false)))
 Write-Output ('Verified debug APK: '+$final)
 Write-Output ('SHA256: '+$sha)
+
+}finally{$numberLock.Dispose()}

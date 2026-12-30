@@ -34,15 +34,24 @@ func main() {
 	key := flag.String("key", "", "TLS key file")
 	stun := flag.String("stun", "", "optional operator-approved STUN URL; no third-party default")
 	identityConfig := flag.String("identity-config", "", "explicit identity deployment JSON (loopback status and pairing only)")
-	identityAction := flag.String("identity-action", "", "check, init, admit, revoke, profile or serve")
+	identityAction := flag.String("identity-action", "", "check, init, admit, revoke, profile, issue or serve")
 	identityCert := flag.String("identity-cert", "", "public client certificate DER for offline admission")
 	identityDigest := flag.String("identity-digest", "", "independently verified full certificate SHA-256")
 	identityFingerprint := flag.String("identity-fingerprint", "", "independently verified full device public-key SHA-256")
+	var issue offlineIssueRequest
+	flag.StringVar(&issue.CSRPath, "identity-csr", "", "public device PKCS#10 DER request for offline issuance")
+	flag.StringVar(&issue.RequestDigest, "identity-request-digest", "", "verified full public request SHA-256")
+	flag.StringVar(&issue.IssuerKeyPath, "identity-issuer-key", "", "explicit protected offline P-256 signer outside deployment")
+	flag.StringVar(&issue.OutputPath, "identity-output", "", "new public DER output path; never overwritten")
 	flag.Parse()
-	identitySelected, previewSelected := false, false
+	identitySelected, previewSelected, issueSelected := false, false, false
 	flag.Visit(func(f *flag.Flag) {
 		if strings.HasPrefix(f.Name, "identity-") {
 			identitySelected = true
+			switch f.Name {
+			case "identity-csr", "identity-request-digest", "identity-issuer-key", "identity-output":
+				issueSelected = true
+			}
 		} else {
 			previewSelected = true
 		}
@@ -53,6 +62,19 @@ func main() {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
+		if *identityAction == "issue" {
+			if *identityCert != "" || *identityDigest != "" {
+				fail(fmt.Errorf("identity issue requires distinct public request digest and no admission certificate flags"))
+			}
+			issue.Fingerprint = *identityFingerprint
+			if e := runOfflineIdentityIssue(*identityConfig, issue, os.Stdout); e != nil {
+				fail(e)
+			}
+			return
+		}
+		if issueSelected {
+			fail(fmt.Errorf("offline issuance flags are forbidden outside issue mode"))
+		}
 		if e := runIdentityDeployment(ctx, *identityConfig, *identityAction, *identityCert, *identityDigest, *identityFingerprint, os.Stdout); e != nil {
 			fail(e)
 		}

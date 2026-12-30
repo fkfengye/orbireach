@@ -15,4 +15,12 @@ Pinned Maven Central artifacts:
 
 - `org.conscrypt:conscrypt-android:2.10.0` AAR SHA-256 `ac0f6c1b6ae6625603b8f68bb1dd5b9120115d97f2428e98679bf97c3e520551`.
 - `org.conscrypt:conscrypt-openjdk-uber:2.10.0` JAR SHA-256 `69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b`.
-- The direct build packages four native ABIs from the AAR and includes upstream LICENSE and NOTICE. The Android versionCode is 2, allowing installation over the versionCode 1 debug APK signed with the same local test key. Do not uninstall the old app; preserve its data and identity.
+- The direct build packages four native ABIs from the AAR and includes upstream LICENSE and NOTICE. The direct build reads versionCode from app/build.gradle. Build 15 used 2. Build 17 uses 3 and keeps the same debug signing certificate. Preserve the existing installation and its data when testing upgrades.
+
+## P1-A 身份核对与连接诊断
+
+手机仅在前台连接。导出申请后，请在可信电脑上核对同一个文件的完整 SHA-256 和设备公钥 SHA-256。导入公开配置时先检查本机身份与证书，再核对服务名称、地址和完整根证书指纹。只有主动勾选确认并保存才会更新配置。再次导出申请后须重新核对该文件的摘要。
+
+- 直接构建时可通过 `-JavacHome` 指定 JDK 8，`-JavaHome` 继续供 D8 和签名工具使用。
+- JVM 回归可加 `-AndroidJsonJar`，指定 `com.vaadin.external.google:android-json:0.0.20131108.vaadin1` 的本地 JAR。脚本先核对哈希，再检查配置、目录解析、会话取消和诊断。该 JAR 仅用于测试，不打进 APK。
+- 详见[本轮验证记录与真机验收步骤](../../docs/superpowers/plans/2026-12-30-OrbiReach-P1-A-身份核对与连接诊断.md)。

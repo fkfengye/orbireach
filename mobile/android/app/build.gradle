@@ -6,8 +6,8 @@ android {
         applicationId 'org.orbireach.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.2-dev-tls13-compat'
+        versionCode 4
+        versionName '0.3-dev-v2-integration'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
