@@ -26,7 +26,22 @@ import (
 	"universalremote/internal/adapters/identitytls"
 	"universalremote/internal/adapters/persistence"
 	"universalremote/internal/domain"
+	"universalremote/internal/ports"
 )
+
+// Recorded only in the test harness; the actual adapter owns the connection.
+type nativeStatusBinder struct {
+	service *Service
+	proof   identitytls.ClientIdentity
+	lease   ports.StatusConnection
+}
+
+func (b *nativeStatusBinder) BindStatusConnection(p ports.VerifiedPeerProof) (ports.StatusConnection, error) {
+	b.proof = p.(identitytls.ClientIdentity)
+	lease, err := b.service.BindStatusConnection(p)
+	b.lease = lease
+	return lease, err
+}
 
 // Optional Windows integration test. The CA and server key are ephemeral;
 // the disposable Windows probe generates its own non-exportable CNG key.
@@ -199,7 +214,43 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		conn, acceptErr := listener.AcceptTCP()
 		var handshakeErr, readyErr error
 		var serverVerified bool
-		if acceptErr == nil {
+		if acceptErr == nil && enrollment != nil {
+			liveRegistry, e := OpenIdentityRegistry(&faultIdentityStore{snapshot: domain.EmptyIdentitySnapshot()}, time.Now)
+			if e != nil {
+				t.Fatal(e)
+			}
+			liveService := newCertificateGuardedService(secret, time.Now, liveRegistry, enrollment)
+			binder := &nativeStatusBinder{service: liveService}
+			if e = identitytls.ServeLoopbackStatus(ctx, conn, config.Certificates[0], roots, binder, 5*time.Second); e != nil {
+				t.Fatal("native status transport", e)
+			}
+			verified = binder.proof
+			if binder.lease == nil || verified.Fingerprint() == "" {
+				t.Fatal("native login missing")
+			}
+			if e = binder.lease.Check(); !errors.Is(e, ErrUnauthorized) {
+				t.Fatal("native close left login active", e)
+			}
+			if _, e = liveService.BindStatusConnection(verified); !errors.Is(e, ErrUnauthorized) {
+				t.Fatal("native proof replay", e)
+			}
+			if len(liveService.devices) != 0 || len(liveService.tokens) != 0 {
+				t.Fatal("native lease or token leaked")
+			}
+			if e = liveService.revokeCertificate(verified.CertificateID()); e != nil {
+				t.Fatal(e)
+			}
+			reopened, e := persistence.OpenCertificateLedger(ledgerPath)
+			if e != nil {
+				t.Fatal(e)
+			}
+			rec, revoked, e := reopened.Lookup(verified.CertificateID())
+			if e != nil || !revoked || rec.IdentityID != verified.Fingerprint() {
+				t.Fatal("native certificate revocation not durable", e)
+			}
+			serverVerified = true
+			t.Log("Windows CNG + actual reusable status adapter -> EOF -> exact lease retired -> durable certificate revocation")
+		} else if acceptErr == nil {
 			conn.SetDeadline(time.Now().Add(5 * time.Second))
 			secure := tls.Server(conn, config)
 			handshakeErr = secure.Handshake()
@@ -256,98 +307,37 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 								t.Fatal(e)
 							}
 							liveService := newTrustGuardedService(secret, time.Now, liveRegistry)
-							if enrollment != nil {
-								liveService = newCertificateGuardedService(secret, time.Now, liveRegistry, enrollment)
-							}
 							var credentials Credentials
 							var handle string
-							var boundConnection *certificateConnection
-							if enrollment != nil {
-								boundConnection, e = liveService.openCertificateConnection(verified, "native fixture", false)
-								if e != nil {
-									t.Fatal(e)
-								}
-								if _, e = boundConnection.Poll(); e != nil {
-									t.Fatal("connection-scoped poll after actual Windows TLS", e)
-								}
-								if len(liveService.tokens) != 0 {
-									t.Fatal("certificate connection minted legacy bearer")
-								}
-								if _, e = liveService.Poll(boundConnection.device.ID); !errors.Is(e, ErrUnauthorized) {
-									t.Fatal("public ID used as credential", e)
-								}
-							} else {
-								d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
-								if e != nil {
-									t.Fatal(e)
-								}
-								credentials, e = liveService.Register(secret, "native fixture", false)
-								if e != nil {
-									t.Fatal(e)
-								}
-								handle, e = liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
-								if e != nil {
-									t.Fatal(e)
-								}
-								if e = liveService.checkVerifiedConnection(credentials.Token, handle); e != nil {
-									t.Fatal("live lease", e)
-								}
+							d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
+							if e != nil {
+								t.Fatal(e)
 							}
-
+							credentials, e = liveService.Register(secret, "native fixture", false)
+							if e != nil {
+								t.Fatal(e)
+							}
+							handle, e = liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
+							if e != nil {
+								t.Fatal(e)
+							}
+							if e = liveService.checkVerifiedConnection(credentials.Token, handle); e != nil {
+								t.Fatal("live lease", e)
+							}
 							if _, e = secure.Write([]byte{0x4f}); e != nil {
 								t.Fatal("ack", e)
-							}
-							if boundConnection != nil {
-								// Actual encrypted in-connection status byte;
-								// no bearer credential or device ID is sent.
-								var op [1]byte
-								if _, e = io.ReadFull(secure, op[:]); e != nil || op[0] != 0x51 {
-									t.Fatal("expected native status request", e)
-								}
-								status, e := boundConnection.Poll()
-								if e != nil || len(status.Devices) != 1 || status.Devices[0].ID != boundConnection.device.ID {
-									t.Fatal("bound status denied", e)
-								}
-								if _, e = secure.Write([]byte{0x50}); e != nil {
-									t.Fatal(e)
-								}
-								t.Log("native encrypted status request dispatched through exact connection")
 							}
 							var after [1]byte
 							n, closeErr := secure.Read(after[:])
 							if n != 0 || (!errors.Is(closeErr, io.EOF) && !errors.Is(closeErr, io.ErrUnexpectedEOF)) {
 								t.Fatal("native close not observed", n, closeErr)
 							}
-							if boundConnection != nil {
-								boundConnection.Close()
-								if _, e = boundConnection.Poll(); !errors.Is(e, ErrUnauthorized) {
-									t.Fatal("closed native TLS connection left login active", e)
-								}
-								if _, e = liveService.openCertificateConnection(verified, "replay", false); !errors.Is(e, ErrUnauthorized) {
-									t.Fatal("replayed native proof", e)
-								}
-							} else {
-								liveService.disconnectVerifiedConnection(handle)
-								if _, e = liveService.Poll(credentials.Token); !errors.Is(e, ErrUnauthorized) {
-									t.Fatal("native disconnect left login active", e)
-								}
+							liveService.disconnectVerifiedConnection(handle)
+							if _, e = liveService.Poll(credentials.Token); !errors.Is(e, ErrUnauthorized) {
+								t.Fatal("native disconnect left login active", e)
 							}
 
 							t.Logf("live CNG connection: TLS version=%#x -> observed close -> login revoked", state.Version)
-							if enrollment != nil {
-								if e = liveService.revokeCertificate(verified.CertificateID()); e != nil {
-									t.Fatal(e)
-								}
-								reopened, e := persistence.OpenCertificateLedger(ledgerPath)
-								if e != nil {
-									t.Fatal(e)
-								}
-								rec, revoked, e := reopened.Lookup(verified.CertificateID())
-								if e != nil || !revoked || rec.IdentityID != verified.Fingerprint() {
-									t.Fatal("native certificate revocation not durable", e)
-								}
-								t.Log("Windows CNG CSR -> explicit synthetic approval -> recorded certificate -> actual TLS -> persisted revocation")
-							}
 						}
 					}
 				}
