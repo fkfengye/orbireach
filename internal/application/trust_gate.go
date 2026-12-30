@@ -8,10 +8,12 @@ import "time"
 // local approval before calling bindVerifiedIdentity or decidePairing. A device
 // ID or possession of a temporary group credential alone is not proof.
 type trustGate struct {
-	registry    *IdentityRegistry
-	proposals   map[string]pairingProposal
-	lastWall    time.Time
-	clockUnsafe bool
+	registry              *IdentityRegistry
+	proposals             map[string]pairingProposal
+	lastWall              time.Time
+	clockUnsafe           bool
+	certificateRequired   bool
+	certificateEnrollment *certificateEnrollment
 }
 
 func newTrustGuardedService(secret string, now func() time.Time, registry *IdentityRegistry) *Service {
@@ -24,7 +26,24 @@ func newTrustGuardedService(secret string, now func() time.Time, registry *Ident
 // Only the trusted transport may bind a fresh proof to a temporary login.
 // The opaque returned handle belongs to that connection, never to a client
 // request. Rebinding cannot renew a lease; a fresh proof needs a new login.
+func newCertificateGuardedService(secret string, now func() time.Time, registry *IdentityRegistry, certs *certificateEnrollment) *Service {
+	s := newTrustGuardedService(secret, now, registry)
+	s.trust.certificateRequired = true
+	s.trust.certificateEnrollment = certs
+	return s
+}
 func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUntil time.Time) (string, error) {
+	return s.bindProof(token, identityID, "", certificateUntil)
+}
+
+// certificateID is taken from actual verified TLS leaf, not client metadata.
+func (s *Service) bindVerifiedCertificate(token, identityID, certificateID string, certificateUntil time.Time) (string, error) {
+	if certificateID == "" {
+		return "", ErrUnauthorized
+	}
+	return s.bindProof(token, identityID, certificateID, certificateUntil)
+}
+func (s *Service) bindProof(token, identityID, certificateID string, certificateUntil time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
@@ -33,6 +52,20 @@ func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUnti
 		return "", err
 	}
 	if s.trust == nil || s.trust.clockUnsafe || s.trust.registry == nil || !s.trust.registry.HasIdentity(identityID) {
+		return "", ErrUnauthorized
+	}
+	if s.trust.certificateRequired {
+		if s.trust.certificateEnrollment == nil {
+			return "", ErrUnauthorized
+		}
+		until, ok := s.trust.certificateEnrollment.admissionDeadline(certificateID, identityID)
+		if !ok {
+			return "", ErrUnauthorized
+		}
+		if until.Before(certificateUntil) {
+			certificateUntil = until
+		}
+	} else if certificateID != "" {
 		return "", ErrUnauthorized
 	}
 	if d.identityID != "" {
@@ -49,14 +82,37 @@ func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUnti
 	}
 	d.identityID = identityID
 	d.lease = lease
+	d.lease.certificateID = certificateID
 	return lease.handle, nil
 }
 
 func (s *Service) bound(d *record) bool {
 	return s.trust != nil && s.trust.registry != nil && d != nil &&
-		!s.trust.clockUnsafe && d.identityID != "" && d.lease.valid(s.now()) && s.trust.registry.HasIdentity(d.identityID)
+		!s.trust.clockUnsafe && d.identityID != "" && d.lease.valid(s.now()) && s.trust.registry.HasIdentity(d.identityID) && s.certificateAdmitted(d.lease.certificateID, d.identityID)
 }
 
+func (s *Service) certificateAdmitted(certificateID, identityID string) bool {
+	if s.trust == nil {
+		return false
+	}
+	if !s.trust.certificateRequired {
+		return certificateID == ""
+	}
+	return s.trust.certificateEnrollment != nil && certificateID != "" && s.trust.certificateEnrollment.admitted(certificateID, identityID)
+}
+
+// Local authority only, no HTTP or remote request boundary. Reconcile even
+// when persistence fails; no claim of durable success on failure.
+func (s *Service) revokeCertificate(certificateID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.trust == nil || !s.trust.certificateRequired || s.trust.certificateEnrollment == nil {
+		return ErrUnauthorized
+	}
+	e := s.trust.certificateEnrollment.revoke(certificateID)
+	s.expire()
+	return e
+}
 func (s *Service) canView(viewer, host *record) bool {
 	if s.trust == nil {
 		return viewer != nil && host != nil

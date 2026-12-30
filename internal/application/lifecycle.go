@@ -38,6 +38,8 @@ func (s *Service) expire() {
 		switch {
 		case s.trust != nil && s.trust.clockUnsafe:
 			s.removeDevice(id, "authentication clock unsafe")
+		case d.identityID != "" && s.trust != nil && s.trust.certificateRequired && !s.certificateAdmitted(d.lease.certificateID, d.identityID):
+			s.removeDevice(id, "certificate revoked or unavailable")
 		case d.identityID != "" && !d.lease.valid(n):
 			s.removeDevice(id, "authentication expired")
 		case n.Sub(d.device.LastSeen) > deviceTTL:

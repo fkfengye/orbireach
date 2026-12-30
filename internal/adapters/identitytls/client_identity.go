@@ -11,12 +11,14 @@ import (
 )
 
 type ClientIdentity struct {
-	fingerprint string
-	publicKey   []byte
-	validUntil  time.Time
+	fingerprint   string
+	certificateID string
+	publicKey     []byte
+	validUntil    time.Time
 }
 
 func (i ClientIdentity) Fingerprint() string   { return i.fingerprint }
+func (i ClientIdentity) CertificateID() string { return i.certificateID }
 func (i ClientIdentity) ValidUntil() time.Time { return i.validUntil }
 func (i ClientIdentity) PublicKeyDER() []byte  { return append([]byte(nil), i.publicKey...) }
 
@@ -77,5 +79,5 @@ func VerifyClientState(state tls.ConnectionState, roots *x509.CertPool, now time
 	if !now.Before(until) {
 		return deny()
 	}
-	return ClientIdentity{fingerprint: fp, publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until}, nil
+	return ClientIdentity{fingerprint: fp, certificateID: domain.CertificateDigest(leaf.Raw), publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until}, nil
 }

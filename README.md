@@ -90,6 +90,15 @@ test login. See [the login lifecycle record](docs/superpowers/plans/2026-12-30-O
 Use `-OutputName dist-v0.4.0-dev-lease` for the separate preview; this does
 not enable production network authentication or remote input.
 
+A restricted, locally composed certificate approval/issuance and admission
+ledger now verifies exact certificate fingerprints with one-time approval,
+bounded client-auth certificates, and irreversible revocation markers.
+The real Windows CNG loopback test exercises approved issuance, authentication
+and durable revocation using disposable keys. No production CA key provisioning,
+enrollment/revocation endpoint, or remote authentication path is enabled.
+See [certificate admission and revocation](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-certificate-policy.md).
+Use `-OutputName dist-v0.4.0-dev-certpolicy` for the separate preview.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.

@@ -12,6 +12,7 @@ const maxVerifiedLoginLifetime = 15 * time.Minute
 
 type verifiedLoginLease struct {
 	handle            string
+	certificateID     string
 	started, deadline time.Time
 }
 

@@ -17,11 +17,14 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"universalremote/internal/adapters/certificateissuer"
 	"universalremote/internal/adapters/identitytls"
+	"universalremote/internal/adapters/persistence"
 	"universalremote/internal/domain"
 )
 
@@ -139,6 +142,24 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 			pub = &generate().PublicKey
 		}
 		leaf := issue(leafT, issuer, pub, signer)
+		var enrollment *certificateEnrollment
+		var ledgerPath string
+		if mode == "admitted" {
+			restricted, e := certificateissuer.New(ca, caKey)
+			if e != nil {
+				t.Fatal(e)
+			}
+			ledgerPath = filepath.Join(t.TempDir(), "ledger")
+			ledger, e := persistence.InitializeCertificateLedger(ledgerPath)
+			if e != nil {
+				t.Fatal(e)
+			}
+			enrollment = newCertificateEnrollment(restricted, ledger, time.Now)
+			leaf, e = x509.ParseCertificate(issueApproved(t, enrollment, raw))
+			if e != nil {
+				t.Fatal(e)
+			}
+		}
 		certText, pin, target := encode(leaf.Raw), encode(server.Raw), "orbireach.test"
 		if mode == "missing" {
 			certText = "-"
@@ -231,6 +252,9 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 								t.Fatal(e)
 							}
 							liveService := newTrustGuardedService(secret, time.Now, liveRegistry)
+							if enrollment != nil {
+								liveService = newCertificateGuardedService(secret, time.Now, liveRegistry, enrollment)
+							}
 							d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
 							if e != nil {
 								t.Fatal(e)
@@ -239,7 +263,12 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 							if e != nil {
 								t.Fatal(e)
 							}
-							handle, e := liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
+							var handle string
+							if enrollment != nil {
+								handle, e = liveService.bindVerifiedCertificate(credentials.Token, d.ID, verified.CertificateID(), verified.ValidUntil())
+							} else {
+								handle, e = liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
+							}
 							if e != nil {
 								t.Fatal(e)
 							}
@@ -259,6 +288,20 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 								t.Fatal("native disconnect left login active", e)
 							}
 							t.Logf("live CNG connection: TLS version=%#x -> observed close -> login revoked", state.Version)
+							if enrollment != nil {
+								if e = liveService.revokeCertificate(verified.CertificateID()); e != nil {
+									t.Fatal(e)
+								}
+								reopened, e := persistence.OpenCertificateLedger(ledgerPath)
+								if e != nil {
+									t.Fatal(e)
+								}
+								rec, revoked, e := reopened.Lookup(verified.CertificateID())
+								if e != nil || !revoked || rec.IdentityID != verified.Fingerprint() {
+									t.Fatal("native certificate revocation not durable", e)
+								}
+								t.Log("Windows CNG CSR -> explicit synthetic approval -> recorded certificate -> actual TLS -> persisted revocation")
+							}
 						}
 					}
 				}
@@ -276,7 +319,7 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		if scan.Err() != nil || ctx.Err() != nil || !strings.HasSuffix(report, "CLEAN") || strings.Contains(report, "FAIL") {
 			t.Fatal("inconclusive probe", report, scan.Err(), ctx.Err(), stderr.String())
 		}
-		if mode == "valid" {
+		if mode == "valid" || mode == "admitted" {
 			if err != nil || verified.Fingerprint() == "" || !strings.Contains(report, "PASS TLS Tls12") {
 				t.Fatal("mutual TLS failed", err, report, handshakeErr, acceptErr)
 			}
@@ -322,6 +365,7 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 	// A real Windows TLS proof is passed to the isolated application trust
 	// gate; the following pair/session actions are synthetic state-machine votes,
 	// not a physical device or media test.
+	run(t, "admitted")
 	aCert, bCert := run(t, "valid"), run(t, "valid")
 	registry, err := OpenIdentityRegistry(&faultIdentityStore{snapshot: domain.EmptyIdentitySnapshot()}, time.Now)
 	if err != nil {

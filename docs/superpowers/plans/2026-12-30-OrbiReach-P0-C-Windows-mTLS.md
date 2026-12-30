@@ -66,6 +66,11 @@
 
 兼容性记录（每台设备独立填写）：构建/提交、Windows edition/build/UBR、.NET 版本、实际传输提供者、配置 TLS 下限与实测协商版本，以及连接是回环还是两个物理系统。当前实验采用 SslStream/Schannel 与 Go crypto/tls，显式配置 TLS 1.2，实际协商 TLS 1.2；不能据此声称 Windows 已验证 TLS 1.3。详见[登录生命周期验证](2026-12-30-OrbiReach-P0-C-login-lifecycle.md)。
 
+追加真机测试（待正式认证与媒体接入，均未通过）：
+
+- 接近到期：被控端登录已经持续 14 分 50 秒，申请查看。客户端应明确提示仅剩约 10 秒或要求重新认证，不应以泛化连接错误结束；实际共享在到期自动停止。重新认证只能保留有效配对，不能恢复旧的观看授权。
+- 静默信令失联：授权测试窗口正在共享时，信令不经正常关闭而失联，媒体可能仍具备路径。分别记录服务发现失联、被控端停止采集、观看端停止播放时间；验证被控端本地停止始终有效，信令恢复不能重启已失效授权。
+
 ## 4. 参考
 
 - [Microsoft .NET Framework SslStream AuthenticateAsClient](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=netframework-4.8)
