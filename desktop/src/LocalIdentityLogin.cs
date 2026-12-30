@@ -30,7 +30,7 @@ namespace RemoteLink {
   void Execute(TrustedServiceProfile profile,byte[] certificate,string fingerprint,CancellationToken token,Action<IdentityLoginReceipt,long> observed){
    token.ThrowIfCancellationRequested();
    if(profile==null||certificate.Length==0||certificate.Length>8192||!CertificateInspection.Hex(fingerprint,64)||observed==null||!File.Exists(helper))throw new InvalidDataException("Login configuration unavailable");
-   var parser=new JavaScriptSerializer(){MaxJsonLength=65536,RecursionLimit=8};
+   var parser=new JavaScriptSerializer(){MaxJsonLength=270336,RecursionLimit=8};
    var info=new ProcessStartInfo(helper,testKey==null?"--authenticated-directory-login":"--authenticated-directory-login-test"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(helper)};
    using(var process=Process.Start(info)){
     if(process==null)throw new IOException("Login helper unavailable");
@@ -42,16 +42,16 @@ namespace RemoteLink {
      bool first=true;
      while(true){
       token.ThrowIfCancellationRequested();
-      var next=process.StandardOutput.ReadLineAsync();
+      long started=Stopwatch.GetTimestamp();var next=process.StandardOutput.ReadLineAsync();
       if(!next.Wait(first?6500:4000,token))throw new TimeoutException("Authenticated status timed out");
       var line=next.Result;
-      if(String.IsNullOrEmpty(line)||line.Length>40960)throw new IOException("Authenticated connection ended");
+      if(String.IsNullOrEmpty(line)||line.Length>270336)throw new IOException("Authenticated connection ended");
       var receipt=parser.Deserialize<IdentityLoginReceipt>(line);
       if(receipt==null)throw new InvalidDataException("Missing status");
       receipt.Validate(profile,certificate,fingerprint);token.ThrowIfCancellationRequested();
       DirectoryCommand pending;
       lock(sync){live=true;pending=queued;queued=null;}
-      observed(receipt,Stopwatch.GetTimestamp());first=false;
+      observed(receipt,started);first=false;
       if(pending!=null){token.ThrowIfCancellationRequested();process.StandardInput.WriteLine(parser.Serialize(pending));process.StandardInput.Flush();}
      }
     }finally{

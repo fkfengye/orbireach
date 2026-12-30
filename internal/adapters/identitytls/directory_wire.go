@@ -10,8 +10,8 @@ import (
 )
 
 const directoryOp byte = 0x44
-const maxDirectoryRequest = 512
-const maxDirectoryResponse = 32768
+const maxDirectoryRequest = 131072
+const maxDirectoryResponse = 262144
 
 func writeDirectoryFrame(w io.Writer, value any, max int) error {
 	raw, e := json.Marshal(value)

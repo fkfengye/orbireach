@@ -12,7 +12,7 @@ namespace RemoteLink {
    login=login??new LocalIdentityLogin();inspector=inspector??new LocalCertificateInspector();
    var c=new CancellationTokenSource();var token=c.Token;
    bool connected=false;long last=0;Task running=null;
-   using(var f=new DeviceDirectoryDialog(cmd=>connected&&!token.IsCancellationRequested&&login.Queue(cmd),null))
+   using(var f=new DeviceDirectoryDialog(cmd=>connected&&!token.IsCancellationRequested&&login.Queue(cmd),null,()=>{connected=false;c.Cancel();}))
    using(var watchdog=new System.Windows.Forms.Timer(){Interval=200}){
     f.SetConnecting();
     watchdog.Tick+=(s,e)=>{if(connected&&(Stopwatch.GetTimestamp()-last)/(double)Stopwatch.Frequency>4){connected=false;f.UpdateDirectory(null);c.Cancel();}};
@@ -26,7 +26,7 @@ namespace RemoteLink {
       },token);
       token.ThrowIfCancellationRequested();await leavePreview();token.ThrowIfCancellationRequested();
       await login.Run(trust,cert,profile.fingerprint,token,(receipt,tick)=>{
-       try{f.BeginInvoke(new Action(()=>{if(token.IsCancellationRequested||f.IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){c.Cancel();return;}connected=true;last=tick;f.UpdateDirectory(receipt.directory);}));}catch(InvalidOperationException){}
+       try{f.BeginInvoke(new Action(()=>{if(token.IsCancellationRequested||f.IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){c.Cancel();return;}connected=true;last=tick;f.UpdateDirectory(receipt.directory,tick);}));}catch(InvalidOperationException){}
       }).ConfigureAwait(false);
      }catch(Exception){}
      try{f.BeginInvoke(new Action(()=>{if(f.IsDisposed)return;connected=false;f.UpdateDirectory(null);}));}catch(InvalidOperationException){}

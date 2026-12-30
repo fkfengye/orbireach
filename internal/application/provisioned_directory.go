@@ -2,6 +2,7 @@ package application
 
 import (
 	"sort"
+	"universalremote/internal/domain"
 	"universalremote/internal/ports"
 )
 
@@ -38,6 +39,16 @@ func (l directoryLease) Execute(cmd ports.DirectoryCommand) (ports.DirectoryResp
 		e = c.service.decidePairingAsExpected(c.actor(), cmd.ProposalID, cmd.Op == "approve", cmd.Fingerprint)
 	case "revoke":
 		e = c.RevokeTrust(cmd.Fingerprint)
+	case "view-ready", "view-pause":
+		e = c.setViewAvailability(cmd.Op == "view-ready")
+	case "view-request":
+		_, e = c.service.requestAsExpected(c.actor(), cmd.PeerID, cmd.Fingerprint)
+	case "view-accept", "view-reject":
+		_, e = c.Decide(cmd.SessionID, cmd.Op == "view-accept")
+	case "view-end":
+		e = c.End(cmd.SessionID)
+	case "view-signal":
+		e = c.Signal(cmd.SessionID, cmd.SignalKind, cmd.SDP)
 	}
 	snapshot, err := c.directorySnapshot()
 	if err != nil {
@@ -59,12 +70,12 @@ func (c *certificateConnection) directorySnapshot() (ports.DirectorySnapshot, er
 	if e != nil || !s.bound(actor) {
 		return ports.DirectorySnapshot{}, ErrUnauthorized
 	}
-	snap := ports.DirectorySnapshot{SelfCode: actor.device.Code, SelfFingerprint: actor.identityID, Peers: []ports.DirectoryPeer{}, Proposals: []ports.DirectoryProposal{}}
+	snap := ports.DirectorySnapshot{SelfDeviceID: actor.device.ID, ReceiveEnabled: actor.device.CanShare, SelfCode: actor.device.Code, SelfFingerprint: actor.identityID, Peers: []ports.DirectoryPeer{}, Proposals: []ports.DirectoryProposal{}}
 	for _, d := range s.devices {
 		if d == actor || !s.bound(d) {
 			continue
 		}
-		snap.Peers = append(snap.Peers, ports.DirectoryPeer{DeviceID: d.device.ID, Code: d.device.Code, Fingerprint: d.identityID, Paired: s.trust.registry.Trusted(actor.identityID, d.identityID)})
+		snap.Peers = append(snap.Peers, ports.DirectoryPeer{DeviceID: d.device.ID, Code: d.device.Code, Fingerprint: d.identityID, CanReceive: d.device.CanShare, Paired: s.trust.registry.Trusted(actor.identityID, d.identityID)})
 	}
 	for _, p := range s.trust.proposals {
 		if !s.currentPairing(p) {
@@ -77,7 +88,47 @@ func (c *certificateConnection) directorySnapshot() (ports.DirectorySnapshot, er
 			snap.Proposals = append(snap.Proposals, ports.DirectoryProposal{ID: p.ID, PeerFingerprint: p.AIdentity, LocalApproved: p.BApproved, PeerApproved: p.AApproved, Expires: p.Expires.UTC()})
 		}
 	}
+	// Only current participant-bound view state and at most one relevant
+	// SDP event; no data from other sessions or history.
+	for _, session := range s.sessions {
+		if session.Participant(actor.device.ID) && session.State != domain.Closed && session.Scope == domain.ViewScope {
+			ss := session
+			snap.View = &ss
+			break
+		}
+	}
+	if snap.View != nil && snap.View.State == domain.Accepted {
+		for _, event := range actor.events {
+			if event.Session.ID == snap.View.ID && (event.Type == "offer" || event.Type == "answer") {
+				snap.Signal = &ports.DirectorySignal{SessionID: snap.View.ID, Kind: event.Type, SDP: event.SDP}
+				break
+			}
+		}
+	}
+	actor.events = nil
 	sort.Slice(snap.Peers, func(i, j int) bool { return snap.Peers[i].Fingerprint < snap.Peers[j].Fingerprint })
 	sort.Slice(snap.Proposals, func(i, j int) bool { return snap.Proposals[i].ID < snap.Proposals[j].ID })
 	return snap, nil
+}
+
+// Availability advertises only willingness to receive requests. Pausing closes
+// current hosted views, and a new session always needs separate approval.
+func (c *certificateConnection) setViewAvailability(allow bool) error {
+	s := c.service
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expire()
+	d, e := s.authorize(c.actor())
+	if e != nil || !s.bound(d) {
+		return ErrUnauthorized
+	}
+	d.device.CanShare = allow
+	if !allow {
+		for _, ss := range s.sessions {
+			if ss.Host == d.device.ID && ss.State != domain.Closed {
+				s.close(ss, "host paused incoming requests")
+			}
+		}
+	}
+	return nil
 }

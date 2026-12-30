@@ -6,6 +6,9 @@ func (s *Service) Request(token, target string) (domain.Session, error) {
 	return s.requestAs(legacyActor(token), target)
 }
 func (s *Service) requestAs(actor actorRef, target string) (domain.Session, error) {
+	return s.requestAsExpected(actor, target, "")
+}
+func (s *Service) requestAsExpected(actor actorRef, target, expected string) (domain.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
@@ -24,6 +27,9 @@ func (s *Service) requestAs(actor actorRef, target string) (domain.Session, erro
 	}
 	if host == nil {
 		return domain.Session{}, ErrInvalid
+	}
+	if expected != "" && (host.device.ID != target || host.identityID != expected) {
+		return domain.Session{}, ErrUnauthorized
 	}
 	target = host.device.ID
 	id, e := RandomID(16)

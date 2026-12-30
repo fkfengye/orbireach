@@ -78,7 +78,7 @@ namespace RemoteLink {
   void Reset(){if(Busy)return;consent.Checked=false;consent.Enabled=Valid();result.Text="等待配置与明确同意";result.ForeColor=Design.Muted;detail.Text="只认证身份、设备目录和配对，不授予屏幕或控制权限。";RefreshStart();}
   void SetFields(bool enabled){route.Enabled=port.Enabled=name.Enabled=rootButton.Enabled=certButton.Enabled=enabled;consent.Enabled=enabled&&Valid();}
   void ClearDirectory(){currentDirectory=null;saveDefault.Enabled=false;directoryButton.Enabled=false;if(directoryDialog!=null)directoryDialog.UpdateDirectory(null);}
-  void OpenDirectory(){if(!Connected||currentDirectory==null||directoryDialog!=null)return;using(var f=new DeviceDirectoryDialog(cmd=>Connected&&login.Queue(cmd),currentDirectory)){directoryDialog=f;try{f.ShowDialog(this);}finally{directoryDialog=null;}}}
+  void OpenDirectory(){if(!Connected||currentDirectory==null||directoryDialog!=null)return;using(var f=new DeviceDirectoryDialog(cmd=>Connected&&login.Queue(cmd),currentDirectory,Disconnect,last)){directoryDialog=f;try{f.ShowDialog(this);}finally{directoryDialog=null;}}}
   void Disconnect(){if(running==null)return;Connected=false;ClearDirectory();last=0;result.Text="正在断开 · 不再授权";result.ForeColor=Design.Muted;stop.Enabled=false;running.Cancel();}
   async Task Run(){
    if(Busy||!consent.Checked||!Valid())return;
@@ -86,7 +86,7 @@ namespace RemoteLink {
    try{p=Profile();var current=store.Read();if(current==null||current.Fingerprint!=inspected.identityFingerprint)throw new InvalidOperationException();}catch{consent.Checked=false;result.Text="无法进入安全登录，请检查身份和当前会话";return;}
    currentService=p;var cancellation=new CancellationTokenSource();running=cancellation;Connected=false;observations=0;last=0;SetFields(false);start.Enabled=false;stop.Text="断开";result.Text="正在认证可信服务…";result.ForeColor=Design.Accent;
    try{await beforeStart();cancellation.Token.ThrowIfCancellationRequested();await login.Run(p,certificate,inspected.identityFingerprint,cancellation.Token,(receipt,tick)=>{
-    try{BeginInvoke(new Action(()=>{if(running!=cancellation||cancellation.IsCancellationRequested||IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){Disconnect();return;}last=tick;Connected=true;currentDirectory=receipt.directory;directoryButton.Enabled=true;saveDefault.Enabled=saveProfile!=null;if(directoryDialog!=null)directoryDialog.UpdateDirectory(currentDirectory);observations++;result.Text="TLS 1.3 · 身份已认证（连接中）";result.ForeColor=Design.Green;detail.Text="持续状态确认 · "+observations+" 次 · 关闭窗口即断开";}));}catch(InvalidOperationException){}
+    try{BeginInvoke(new Action(()=>{if(running!=cancellation||cancellation.IsCancellationRequested||IsDisposed)return;var age=(Stopwatch.GetTimestamp()-tick)/(double)Stopwatch.Frequency;if(age<0||age>4){Disconnect();return;}last=tick;Connected=true;currentDirectory=receipt.directory;directoryButton.Enabled=true;saveDefault.Enabled=saveProfile!=null;if(directoryDialog!=null)directoryDialog.UpdateDirectory(currentDirectory,tick);observations++;result.Text="TLS 1.3 · 身份已认证（连接中）";result.ForeColor=Design.Green;detail.Text="持续状态确认 · "+observations+" 次 · 关闭窗口即断开";}));}catch(InvalidOperationException){}
    }).ConfigureAwait(false);}catch(Exception){}
    try{BeginInvoke(new Action(()=>Finish(cancellation)));}catch(InvalidOperationException){cancellation.Dispose();}
   }

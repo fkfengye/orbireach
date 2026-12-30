@@ -32,7 +32,7 @@ func runDirectoryLogin(in io.Reader, out io.Writer, test bool) error {
 }
 func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 	scan := bufio.NewScanner(in)
-	scan.Buffer(make([]byte, 4096), 32768)
+	scan.Buffer(make([]byte, 4096), 131073)
 	if !scan.Scan() {
 		return domain.ErrInvalid
 	}
@@ -60,7 +60,7 @@ func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 				return
 			}
 			var cmd ports.DirectoryCommand
-			if e := decodeStrict(bytes.NewReader(scan.Bytes()), &cmd, map[string]bool{"op": true, "peerId": true, "fingerprint": true, "proposalId": true}); e != nil || !cmd.Valid() {
+			if e := decodeStrictLimit(bytes.NewReader(scan.Bytes()), &cmd, map[string]bool{"op": true, "peerId": true, "fingerprint": true, "proposalId": true, "sessionId": true, "signalKind": true, "sdp": true}, 131072); e != nil || !cmd.Valid() {
 				return
 			}
 			select {

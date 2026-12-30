@@ -14,8 +14,11 @@ import (
 )
 
 func decodeStrict(in io.Reader, target any, allowed map[string]bool) error {
-	raw, e := io.ReadAll(io.LimitReader(in, 32769))
-	if e != nil || len(raw) == 0 || len(raw) > 32768 {
+	return decodeStrictLimit(in, target, allowed, 32768)
+}
+func decodeStrictLimit(in io.Reader, target any, allowed map[string]bool, limit int) error {
+	raw, e := io.ReadAll(io.LimitReader(in, int64(limit)+1))
+	if e != nil || len(raw) == 0 || len(raw) > limit {
 		return domain.ErrInvalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))

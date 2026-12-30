@@ -168,6 +168,48 @@ func TestAuthenticatedDirectoryMutualPairing(t *testing.T) {
 	if !registry.Trusted(a.fingerprint, b.fingerprint) {
 		t.Fatal("mutual trust not persisted")
 	}
+	// Pairing is not a screen grant; the host enables incoming requests
+	// and independently accepts each exact view session.
+	viewCmd := ports.DirectoryCommand{Op: "view-request", PeerID: target.DeviceID, Fingerprint: b.fingerprint}
+	a.commands <- viewCmd
+	a.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Operation == "view-request" && r.Result == "rejected" && r.Snapshot.View == nil
+	})
+	b.commands <- ports.DirectoryCommand{Op: "view-ready"}
+	b.next(t, func(r ports.DirectoryResponse) bool { return r.Snapshot.ReceiveEnabled })
+	a.commands <- viewCmd
+	requested := a.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.View != nil && r.Snapshot.View.State == domain.Requested
+	}).Snapshot.View
+	b.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.View != nil && r.Snapshot.View.ID == requested.ID
+	})
+	a.commands <- ports.DirectoryCommand{Op: "view-accept", SessionID: requested.ID}
+	a.next(t, func(r ports.DirectoryResponse) bool { return r.Operation == "view-accept" && r.Result == "rejected" })
+	c.commands <- ports.DirectoryCommand{Op: "view-accept", SessionID: requested.ID}
+	c.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Operation == "view-accept" && r.Result == "rejected" && r.Snapshot.View == nil
+	})
+	a.commands <- ports.DirectoryCommand{Op: "view-signal", SessionID: requested.ID, SignalKind: "offer", SDP: "v=0\r\n"}
+	a.next(t, func(r ports.DirectoryResponse) bool { return r.Operation == "view-signal" && r.Result == "rejected" })
+	b.commands <- ports.DirectoryCommand{Op: "view-accept", SessionID: requested.ID}
+	a.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.View != nil && r.Snapshot.View.State == domain.Accepted
+	})
+	a.commands <- ports.DirectoryCommand{Op: "view-signal", SessionID: requested.ID, SignalKind: "offer", SDP: "v=0\r\n"}
+	b.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.Signal != nil && r.Snapshot.Signal.Kind == "offer"
+	})
+	b.commands <- ports.DirectoryCommand{Op: "view-signal", SessionID: requested.ID, SignalKind: "answer", SDP: "v=0\r\n"}
+	a.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.Signal != nil && r.Snapshot.Signal.Kind == "answer"
+	})
+	b.commands <- ports.DirectoryCommand{Op: "view-end", SessionID: requested.ID}
+	a.next(t, func(r ports.DirectoryResponse) bool { return r.Snapshot.View == nil })
+	a.commands <- viewCmd
+	a.next(t, func(r ports.DirectoryResponse) bool {
+		return r.Snapshot.View != nil && r.Snapshot.View.State == domain.Requested
+	})
 	a.commands <- ports.DirectoryCommand{Op: "revoke", Fingerprint: b.fingerprint}
 	a.next(t, func(r ports.DirectoryResponse) bool {
 		for _, p := range r.Snapshot.Peers {
