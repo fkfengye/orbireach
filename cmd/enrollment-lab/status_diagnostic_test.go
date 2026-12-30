@@ -50,7 +50,7 @@ func TestStatusDiagnosticRequiresActualStatusAndClose(t *testing.T) {
 			if e = json.Unmarshal(scan.Bytes(), &challenge); e != nil || challenge.Type != "status-challenge" || challenge.IdentityFingerprint != req.Fingerprint || challenge.RequestDigest != domain.CertificateDigest(csr) {
 				t.Fatal(challenge, e)
 			}
-			server, e := x509.ParseCertificate(challenge.ServerCertificate)
+			server, e := x509.ParseCertificate(challenge.ServerRoot)
 			if e != nil {
 				t.Fatal(e)
 			}

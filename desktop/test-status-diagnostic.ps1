@@ -7,6 +7,8 @@ $out=Join-Path (Get-Location) ('.cache\identity-tests\'+[Guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Force -Path $out,$env:GOCACHE,$env:GOTMPDIR | Out-Null
 go build -o (Join-Path $out 'enrollment-lab.exe') ./cmd/enrollment-lab
 if($LASTEXITCODE -ne 0){throw 'Status diagnostic helper build failed'}
+go build -o (Join-Path $out 'service-trust.exe') ./cmd/service-trust
+if($LASTEXITCODE -ne 0){throw 'Authenticated status helper build failed'}
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $exe=Join-Path $out 'StatusDiagnosticProbe.exe'
 $files=@('desktop/tests/StatusDiagnosticProbe.cs','desktop/src/LocalStatusDiagnostic.cs','desktop/src/StatusDiagnosticDialog.cs','desktop/src/LocalIdentity.cs','desktop/src/CertificateInspector.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}

@@ -28,7 +28,7 @@ type statusChallenge struct {
 	Type                string `json:"type"`
 	Port                int    `json:"port"`
 	Certificate         []byte `json:"certificate"`
-	ServerCertificate   []byte `json:"serverCertificate"`
+	ServerRoot          []byte `json:"serverRoot"`
 	RequestDigest       string `json:"requestDigest"`
 	IdentityFingerprint string `json:"identityFingerprint"`
 }
@@ -65,21 +65,39 @@ func (b *diagnosticBinder) BindStatusConnection(proof ports.VerifiedPeerProof) (
 	b.lease = lease
 	return &diagnosticLease{b, lease}, nil
 }
-func createStatusServer(now time.Time) (tls.Certificate, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return tls.Certificate{}, err
+func createStatusServer(now time.Time) (tls.Certificate, []byte, error) {
+	deny := func(e error) (tls.Certificate, []byte, error) { return tls.Certificate{}, nil, e }
+	caKey, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		return deny(e)
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil || serial.Sign() == 0 {
-		return tls.Certificate{}, domain.ErrInvalid
+	serial, e := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if e != nil || serial.Sign() == 0 {
+		return deny(domain.ErrInvalid)
+	}
+	ca := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "OrbiReach disposable status service CA"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(3 * time.Minute), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, MaxPathLenZero: true}
+	rootDER, e := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
+	if e != nil {
+		return deny(e)
+	}
+	root, e := x509.ParseCertificate(rootDER)
+	if e != nil {
+		return deny(e)
+	}
+	key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		return deny(e)
+	}
+	serial, e = rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if e != nil || serial.Sign() == 0 {
+		return deny(domain.ErrInvalid)
 	}
 	leaf := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "orbireach-status.test"}, DNSNames: []string{"orbireach-status.test"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(2 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
-	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, &key.PublicKey, key)
-	if err != nil {
-		return tls.Certificate{}, err
+	der, e := x509.CreateCertificate(rand.Reader, leaf, root, &key.PublicKey, caKey)
+	if e != nil {
+		return deny(e)
 	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, rootDER, nil
 }
 
 // The dedicated UI action supplies a newly generated disposable CSR through
@@ -132,7 +150,7 @@ func runStatusDiagnostic(in io.Reader, out io.Writer) error {
 		return err
 	}
 	observed := &diagnosticBinder{inner: binder}
-	server, err := createStatusServer(time.Now())
+	server, serverRoot, err := createStatusServer(time.Now())
 	if err != nil {
 		return err
 	}
@@ -148,7 +166,7 @@ func runStatusDiagnostic(in io.Reader, out io.Writer) error {
 		return err
 	}
 	encoder := json.NewEncoder(out)
-	if err = encoder.Encode(statusChallenge{"status-challenge", listener.Addr().(*net.TCPAddr).Port, der, server.Certificate[0], proposal.RequestDigest, req.Fingerprint}); err != nil {
+	if err = encoder.Encode(statusChallenge{"status-challenge", listener.Addr().(*net.TCPAddr).Port, der, serverRoot, proposal.RequestDigest, req.Fingerprint}); err != nil {
 		return err
 	}
 	conn, err := listener.AcceptTCP()

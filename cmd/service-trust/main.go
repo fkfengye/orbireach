@@ -13,48 +13,55 @@ import (
 	"universalremote/internal/domain"
 )
 
-func decodeProfile(in io.Reader) (identitytls.ServiceTrustProfile, error) {
-	var p identitytls.ServiceTrustProfile
-	raw, e := io.ReadAll(io.LimitReader(in, 16385))
-	if e != nil || len(raw) == 0 || len(raw) > 16384 {
-		return p, domain.ErrInvalid
+func decodeStrict(in io.Reader, target any, allowed map[string]bool) error {
+	raw, e := io.ReadAll(io.LimitReader(in, 32769))
+	if e != nil || len(raw) == 0 || len(raw) > 32768 {
+		return domain.ErrInvalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if e = dec.Decode(&p); e != nil {
-		return p, e
+	if e = dec.Decode(target); e != nil {
+		return e
 	}
 	if e = dec.Decode(new(any)); e != io.EOF {
-		return p, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
 	walk := json.NewDecoder(bytes.NewReader(raw))
 	token, e := walk.Token()
 	if e != nil || token != json.Delim('{') {
-		return p, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
-	allowed := map[string]bool{"route": true, "port": true, "serviceName": true, "rootDER": true}
 	for walk.More() {
 		key, e := walk.Token()
 		if e != nil {
-			return p, e
+			return e
 		}
 		name, ok := key.(string)
 		if !ok || !allowed[name] {
-			return p, domain.ErrInvalid
+			return domain.ErrInvalid
 		}
 		delete(allowed, name)
 		var value json.RawMessage
 		if e = walk.Decode(&value); e != nil {
-			return p, e
+			return e
 		}
 	}
 	if len(allowed) != 0 {
-		return p, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
 	if _, e = walk.Token(); e != nil {
-		return p, e
+		return e
 	}
-	return p, nil
+	return nil
+}
+func decodeProfile(in io.Reader) (identitytls.ServiceTrustProfile, error) {
+	var p identitytls.ServiceTrustProfile
+	raw, e := io.ReadAll(io.LimitReader(in, 16385))
+	if e != nil || len(raw) > 16384 {
+		return p, domain.ErrInvalid
+	}
+	e = decodeStrict(bytes.NewReader(raw), &p, map[string]bool{"route": true, "port": true, "serviceName": true, "rootDER": true})
+	return p, e
 }
 
 func run(in io.Reader, out io.Writer) error {
@@ -65,6 +72,13 @@ func run(in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(identitytls.VerifyServiceTrust(context.Background(), p))
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--authenticated-status-diagnostic" {
+		if e := runAuthenticatedDiagnostic(os.Stdin, os.Stdout); e != nil {
+			fmt.Fprintln(os.Stderr, "authenticated status diagnostic failed")
+			os.Exit(2)
+		}
+		return
+	}
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "expected an explicit service profile on stdin")
 		os.Exit(2)

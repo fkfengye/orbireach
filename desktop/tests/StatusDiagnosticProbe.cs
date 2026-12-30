@@ -23,7 +23,7 @@ internal static class StatusDiagnosticProbe {
     Check(!begin.Enabled&&!agree.Checked&&!f.Busy,"opening diagnostic performs no key creation or connection; explicit consent required");
     agree.Checked=true;Check(begin.Enabled,"checked consent enables start");
     begin.PerformClick();Wait(()=>!f.Busy);
-    Check(f.Succeeded&&result.Text.Contains("TLS 1.2")&&!agree.Checked&&!begin.Enabled,"actual native disposable CNG handshake and status receipt; explicit consent resets");
+    Check(f.Succeeded&&result.Text.Contains("TLS 1.3")&&!agree.Checked&&!begin.Enabled,"actual native disposable CNG handshake and status receipt; explicit consent resets");
     Check(f.Controls.Cast<Control>().All(c=>c.Left>=0&&c.Top>=0&&c.Right<=f.ClientSize.Width&&c.Bottom<=f.ClientSize.Height),"native diagnostic fits at DPI "+f.DeviceDpi);
     Capture(f,Path.Combine(Path.GetDirectoryName(args[0]),"status-diagnostic.png"));
     agree.Checked=true;begin.PerformClick();Find<Button>(f,"statusDiagnosticClose").PerformClick();Wait(()=>!f.Busy);
