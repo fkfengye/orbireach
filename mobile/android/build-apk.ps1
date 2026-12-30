@@ -13,12 +13,13 @@ $env:PATH=(Join-Path $JavaHome 'bin')+';'+$env:PATH
 $tools=Join-Path $SdkRoot 'build-tools\35.0.0'
 $androidJar=Join-Path $SdkRoot 'platforms\android-35\android.jar'
 $javac=Join-Path $JavaHome 'bin\javac.exe'
+$lambdaStubs=Join-Path $tools 'core-lambda-stubs.jar'
 $aapt=Join-Path $tools 'aapt2.exe'
 $d8=Join-Path $tools 'd8.bat'
 $align=Join-Path $tools 'zipalign.exe'
 $signer=Join-Path $tools 'apksigner.bat'
 $keytool=Join-Path $JavaHome 'bin\keytool.exe'
-foreach($exe in @($androidJar,$javac,$aapt,$d8,$align,$signer,$keytool)){if(!(Test-Path -LiteralPath $exe)){throw "Missing build component: $exe"}}
+foreach($exe in @($androidJar,$lambdaStubs,$javac,$aapt,$d8,$align,$signer,$keytool)){if(!(Test-Path -LiteralPath $exe)){throw "Missing build component: $exe"}}
 $releases=Join-Path $repo 'releases\android\universal'
 New-Item -ItemType Directory -Force -Path $releases | Out-Null
 $final=Join-Path $releases ($OutputName+'.apk')
@@ -28,7 +29,7 @@ $classes=Join-Path $stage 'classes';$dex=Join-Path $stage 'dex'
 New-Item -ItemType Directory -Force -Path $classes,$dex | Out-Null
 $android=Join-Path $repo 'mobile\android'
 $javafiles=Get-ChildItem -LiteralPath (Join-Path $android 'app\src\main\java') -Recurse -Filter '*.java' | ForEach-Object FullName
-& $javac -encoding UTF-8 -source 8 -target 8 -bootclasspath $androidJar -d $classes $javafiles
+& $javac -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -d $classes $javafiles
 if($LASTEXITCODE -ne 0){throw 'Native Java app compilation failed'}
 $compiled=Get-ChildItem -LiteralPath $classes -Recurse -Filter '*.class' | ForEach-Object FullName
 & $d8 --release --min-api 26 --lib $androidJar --output $dex $compiled
