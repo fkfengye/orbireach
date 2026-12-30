@@ -49,6 +49,7 @@ type Service struct {
 	mu          sync.Mutex
 	ownerHash   [32]byte
 	devices     map[string]*record
+	issuedCodes map[string]struct{}
 	tokens      map[[32]byte]string
 	sessions    map[string]domain.Session
 	negotiation map[string]string
@@ -61,5 +62,5 @@ func New(ownerSecret string, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{ownerHash: sha256.Sum256([]byte(ownerSecret)), devices: map[string]*record{}, tokens: map[[32]byte]string{}, sessions: map[string]domain.Session{}, negotiation: map[string]string{}, now: now, policy: domain.ViewPolicy{RequestTTL: requestTTL, SessionTTL: sessionTTL, ClosedTTL: time.Minute}}
+	return &Service{ownerHash: sha256.Sum256([]byte(ownerSecret)), devices: map[string]*record{}, issuedCodes: map[string]struct{}{}, tokens: map[[32]byte]string{}, sessions: map[string]domain.Session{}, negotiation: map[string]string{}, now: now, policy: domain.ViewPolicy{RequestTTL: requestTTL, SessionTTL: sessionTTL, ClosedTTL: time.Minute}}
 }

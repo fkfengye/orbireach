@@ -14,9 +14,18 @@ func (s *Service) requestAs(actor actorRef, target string) (domain.Session, erro
 		return domain.Session{}, e
 	}
 	host := s.devices[target]
+	if domain.ValidDeviceCode(target) {
+		for _, d := range s.devices {
+			if d.device.Code == target {
+				host = d
+				break
+			}
+		}
+	}
 	if host == nil {
 		return domain.Session{}, ErrInvalid
 	}
+	target = host.device.ID
 	id, e := RandomID(16)
 	if e != nil {
 		return domain.Session{}, e

@@ -6,7 +6,10 @@ EXE = ROOT / ("remote-hub.exe" if os.name == "nt" else "remote-hub")
 if os.name == "nt":
     canonical = ROOT / "artifacts" / "windows" / "x64" / "hub" / "remote-hub.exe"
     archive = ROOT / "artifacts" / "windows" / "x64" / "archive" / "legacy-hub" / "remote-hub.exe"
-    if canonical.is_file(): EXE = canonical
+    pointer=ROOT / "artifacts" / "windows" / "x64" / "latest-dev.txt"
+    latest=pointer.parent / pointer.read_text().strip() / "remote-hub.exe" if pointer.is_file() else canonical
+    if latest.is_file(): EXE=latest
+    elif canonical.is_file(): EXE = canonical
     elif archive.is_file(): EXE = archive
 # Optional explicit build under test; the default legacy launcher remains unchanged.
 if os.environ.get("ORBIREACH_HUB_EXE"):
@@ -59,7 +62,8 @@ try:
     a,b,c=register("viewer",False),register("host",True),register("other",True)
     verify(len({a["token"],b["token"],c["token"]})==3,"Unique temporary tokens")
     verify(len(req("/api/poll",token=a["token"])["devices"])==3,"Device discovery")
-    s=req("/api/request",{"target":b["device"]["id"]},a["token"],201)
+    verify(len({x["device"]["code"] for x in (a,b,c)})==3 and all(len(x["device"]["code"])==9 and x["device"]["code"].isdigit() for x in (a,b,c)),"Unique user-friendly device codes")
+    s=req("/api/request",{"target":b["device"]["code"]},a["token"],201)
     verify(s["state"]=="requested","Session requested")
     req("/api/signal",{"id":s["id"],"kind":"offer","sdp":"v=0"},a["token"],409)
     verify(True,"Signaling before consent denied")

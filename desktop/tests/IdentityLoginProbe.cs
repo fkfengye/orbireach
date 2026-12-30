@@ -23,8 +23,9 @@ internal static class IdentityLoginProbe {
    File.WriteAllBytes(args[3],store.CreateEnrollmentRequest(identity.Fingerprint));
    Wait(()=>File.Exists(args[4]));
    var root=File.ReadAllBytes(args[1]);var cert=File.ReadAllBytes(args[4]);int switches=0;
+   var profileStore=new ManagedDeviceProfileStore(Path.Combine(Path.GetDirectoryName(args[0]),"fixture-profile.local.json"));
    var transport=new LocalIdentityLogin(Path.Combine(Path.GetDirectoryName(args[0]),"service-trust.exe"),keyName);
-   using(var f=new IdentityLoginDialog(null,store,()=>{switches++;return System.Threading.Tasks.Task.FromResult(0);},transport,null,()=>root,()=>cert)){
+   using(var f=new IdentityLoginDialog(null,store,()=>{switches++;return System.Threading.Tasks.Task.FromResult(0);},transport,null,()=>root,()=>cert,p=>profileStore.SaveExplicit(p))){
     Show(f);var start=Find<Button>(f,"identityLoginStart");var consent=Find<CheckBox>(f,"identityLoginConsent");
     Check(!f.Busy&&!start.Enabled&&!consent.Enabled&&switches==0,"opening secure login does not connect or switch preview");
     Find<TextBox>(f,"identityLoginPort").Text=args[2];Find<TextBox>(f,"identityLoginName").Text="wrong.test";
@@ -70,11 +71,38 @@ internal static class IdentityLoginProbe {
     }
     if(error!=null)throw error;
     Check(paired,"actual normal login opens device directory and explicit pairing succeeds");
+    var save=Find<LinkLabel>(f,"identityLoginSaveDefault");
+    Check(save.Enabled,"administrator can remember successfully authenticated service");
+    typeof(LinkLabel).GetMethod("OnLinkClicked",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(save,new object[]{new LinkLabelLinkClickedEventArgs(save.Links[0])});
+    var saved=profileStore.Load();Check(saved!=null&&saved.fingerprint==identity.Fingerprint&&saved.rootDigest==CertificateInspection.Digest(root),"explicit public profile saved and reloaded");
+
 
     Find<Button>(f,"identityLoginStop").PerformClick();Check(!f.Connected,"disconnect hides connected state immediately");Wait(()=>!f.Busy);
     Check(!f.Connected&&!consent.Checked&&!start.Enabled,"disconnect retires authorization and resets consent");
     f.Close();
    }
+
+   var profile=profileStore.Load();int quick=0;bool opened=false;Exception quickError=null;int quickTicks=0;
+   using(var owner=new Form()){Show(owner);
+    using(var driver=new System.Windows.Forms.Timer(){Interval=100}){
+     driver.Tick+=(s,e)=>{
+      var directory=Application.OpenForms.Cast<Form>().FirstOrDefault(form=>form.Controls.Find("directoryPeers",true).Length==1);
+      if(directory==null)return;
+      try{
+       if(++quickTicks>150)throw new Exception("Managed device window timeout");
+       if(Find<ListView>(directory,"directoryPeers").Items.Count==1){
+        Check(directory.Controls.Find("identityLoginRoot",true).Length==0&&directory.Controls.Find("identityLoginCert",true).Length==0,"ordinary My Devices has no certificate configuration");
+        Check(Find<ListView>(directory,"directoryPeers").Items[0].SubItems[1].Text=="已配对","remembered identity opens paired devices without repeating administrator setup");
+        opened=true;driver.Stop();directory.Close();
+       }
+      }catch(Exception ex){quickError=ex;driver.Stop();directory.Close();}
+     };
+     driver.Start();ManagedDevicesWindow.Show(owner,profile,()=>{quick++;return System.Threading.Tasks.Task.FromResult(0);},store,transport);driver.Stop();
+    }
+    owner.Close();
+   }
+   if(quickError!=null)throw quickError;
+   Check(opened&&quick==1,"one-click managed device connection succeeds");
    File.WriteAllLines(args[0],report);return 0;
   }catch(Exception e){report.Add("FAIL "+e);File.WriteAllLines(args[0],report);return 1;}
   finally{if(CngKey.Exists(keyName,provider,CngKeyOpenOptions.UserKey)){using(var key=CngKey.Open(keyName,provider,CngKeyOpenOptions.UserKey))key.Delete();}}

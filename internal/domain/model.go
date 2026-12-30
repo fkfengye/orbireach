@@ -12,9 +12,24 @@ const (
 
 type Device struct {
 	ID       string    `json:"id"`
+	Code     string    `json:"code"`
 	Name     string    `json:"name"`
 	CanShare bool      `json:"canShare"`
 	LastSeen time.Time `json:"lastSeen"`
+}
+
+// ValidDeviceCode validates a short, group-scoped locator. It is not a login
+// credential and grants no permission to view or control a device.
+func ValidDeviceCode(code string) bool {
+	if len(code) != 9 || code[0] == '0' {
+		return false
+	}
+	for _, c := range code {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 type Session struct {

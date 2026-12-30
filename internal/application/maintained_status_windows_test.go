@@ -145,9 +145,9 @@ func TestNativeIdentityLogin(t *testing.T) {
 	if e = ledger.RecordIssued(peerRecord); e != nil {
 		t.Fatal(e)
 	}
-	serverDone := make(chan error, 3)
+	serverDone := make(chan error, 4)
 	go func() {
-		for i := 0; i < 3; i++ {
+		for i := 0; i < 4; i++ {
 			c, e := l.AcceptTCP()
 			if e != nil {
 				serverDone <- e
@@ -186,10 +186,10 @@ func TestNativeIdentityLogin(t *testing.T) {
 	}
 	peerCancel()
 	<-peerDone
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		<-serverDone
 	}
-	if binder.bound.Load() != 2 || binder.closed.Load() != 2 || binder.checks.Load() < 8 || !registry.HasIdentity(rec.IdentityID) || !softwareApproved.Load() || !registry.Trusted(rec.IdentityID, peerRecord.IdentityID) {
+	if binder.bound.Load() != 3 || binder.closed.Load() != 3 || binder.checks.Load() < 8 || !registry.HasIdentity(rec.IdentityID) || !softwareApproved.Load() || !registry.Trusted(rec.IdentityID, peerRecord.IdentityID) {
 		t.Fatal("actual pairing lifecycle mismatch", binder.bound.Load(), binder.closed.Load(), binder.checks.Load(), softwareApproved.Load())
 	}
 }

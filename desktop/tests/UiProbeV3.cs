@@ -14,63 +14,26 @@ class UiProbeV3 {
   var f=new MainForm();f.ShowInTaskbar=false;f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-2000,-2000);
   f.Shown+=async(s,e)=>{HubApi test=null;
    try{
-    await Wait(()=>Walk(f).OfType<Label>().Any(x=>x.Text.Contains("已连接设备组"))&&Walk(f).OfType<ListView>().First().Items.Count==1,"online native workstation");
+    await Wait(()=>Walk(f).OfType<Label>().Any(x=>x.Text.Contains("本地体验"))&&Walk(f).OfType<ListView>().First().Items.Count==1,"online native workstation");
     Capture(f,"01-overview.png");Check(true,"default window rendered");
-    Check(Walk(f).OfType<Button>().Any(x=>x.Text=="本机身份"),"native local identity navigation is visible");
-    Check(Walk(f).OfType<Button>().Any(x=>x.Text=="证书中心"),"native certificate center navigation is visible");
-    bool centerOpened=false;
-    using(var dialogTimer=new System.Windows.Forms.Timer(){Interval=100}){
-     dialogTimer.Tick+=(sender,eventArgs)=>{
-      var center=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>x.Text=="证书中心 · OrbiReach");
-      if(center!=null){centerOpened=Walk(center).Any(x=>x.Name=="certificateOpenCsr")&&Walk(center).Any(x=>x.Name=="certificateOpenCert");dialogTimer.Stop();center.Close();}
+    Check(Walk(f).OfType<Button>().Any(x=>x.Name=="navAssistance")&&Walk(f).OfType<Button>().Any(x=>x.Name=="navMyDevices")&&Walk(f).OfType<Button>().Any(x=>x.Name=="navUserSettings"),"ordinary navigation contains only product actions");
+    Check(!Walk(f).OfType<Button>().Any(x=>x.Name=="navStatusDiagnostic"||x.Name=="navIdentityLogin"||x.Text=="证书中心"||x.Text=="本机身份"),"ordinary navigation hides deployment tools");
+    bool settingsOpened=false,advancedOpened=false;
+    using(var driver=new System.Windows.Forms.Timer(){Interval=100}){
+     driver.Tick+=(sender,eventArgs)=>{
+      var advanced=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="advancedCertificate"));
+      if(advanced!=null){advancedOpened=Walk(advanced).Any(x=>x.Name=="advancedLogin")&&Walk(advanced).Any(x=>x.Name=="advancedDiagnostic");advanced.Close();return;}
+      var settings=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="settingsAdvanced"));
+      if(settings!=null){if(!settingsOpened){settingsOpened=true;Walk(settings).OfType<Button>().Single(x=>x.Name=="settingsAdvanced").PerformClick();}else{driver.Stop();settings.Close();}}
      };
-     dialogTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Text=="证书中心").PerformClick();dialogTimer.Stop();
+     driver.Start();Walk(f).OfType<Button>().Single(x=>x.Name=="navUserSettings").PerformClick();driver.Stop();
     }
-    Check(centerOpened,"actual native sidebar opens certificate center");
-
-    bool statusOpened=false;
-    using(var diagnosticTimer=new System.Windows.Forms.Timer(){Interval=100}){
-     diagnosticTimer.Tick+=(sender,eventArgs)=>{
-      var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="statusDiagnosticStart"));
-      if(dialog!=null){statusOpened=Walk(dialog).OfType<Button>().Any(x=>x.Name=="statusDiagnosticStart"&&!x.Enabled);diagnosticTimer.Stop();dialog.Close();}
-     };
-     diagnosticTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Name=="navStatusDiagnostic").PerformClick();diagnosticTimer.Stop();
-    }
-    Check(statusOpened,"actual native sidebar opens consent-gated status diagnostic without starting it");
-
-    bool secureLoginOpened=false;
-    using(var loginTimer=new System.Windows.Forms.Timer(){Interval=100}){
-     loginTimer.Tick+=(sender,eventArgs)=>{
-      var login=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="identityLoginStart"));
-      if(login!=null){secureLoginOpened=Walk(login).OfType<Button>().Any(x=>x.Name=="identityLoginStart"&&!x.Enabled);loginTimer.Stop();login.Close();}
-     };
-     loginTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Name=="navIdentityLogin").PerformClick();loginTimer.Stop();
-    }
-    Check(secureLoginOpened,"normal sidebar opens safe login without selecting or using local credentials");
-
-    bool trustConfigOpened=false;
-    using(var groupTimer=new System.Windows.Forms.Timer(){Interval=100}){
-     groupTimer.Tick+=(sender,eventArgs)=>{
-      var group=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="groupServiceTrust"));
-      if(group==null)return;
-      groupTimer.Stop();
-      using(var trustTimer=new System.Windows.Forms.Timer(){Interval=100}){
-       trustTimer.Tick+=(ss,ee)=>{
-        var trust=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="serviceVerify"));
-        if(trust!=null){trustConfigOpened=Walk(trust).OfType<Button>().Any(x=>x.Name=="serviceVerify"&&!x.Enabled);trustTimer.Stop();trust.Close();}
-       };
-       trustTimer.Start();Walk(group).OfType<Button>().Single(x=>x.Name=="groupServiceTrust").PerformClick();trustTimer.Stop();
-      }
-      group.Close();
-     };
-     groupTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Text=="设备组 / 设置").PerformClick();groupTimer.Stop();
-    }
-    Check(trustConfigOpened,"actual group settings opens service configuration without automatic verification");
-
+    Check(settingsOpened&&advancedOpened,"administrator tools are reachable only through advanced settings");
     var type=f.GetType();var flag=BindingFlags.Instance|BindingFlags.NonPublic;
     // Only the dedicated, disposable probe instance's in-memory group is accessed.
     var owner=(HubApi)type.GetField("api",flag).GetValue(f);
     string key=(string)type.GetField("groupKey",flag).GetValue(f);
+    Check(FriendlyDeviceCode.Valid(owner.Identity.device.code)&&((Label)type.GetField("myId",flag).GetValue(f)).Text==FriendlyDeviceCode.Format(owner.Identity.device.code),"nine-digit device code displayed in native home");
     test=new HubApi(owner.BaseUri.AbsoluteUri);await test.Register(key,"测试设备 · Windows",true);
     var list=Walk(f).OfType<ListView>().First();
     await Wait(()=>list.Items.Count==2,"second synthetic test device discovered");
@@ -78,11 +41,21 @@ class UiProbeV3 {
     search.Text="测试设备";await Wait(()=>list.Items.Count==1&&list.Items[0].Text.Contains("测试设备"),"device search filters actual discovery list");
     search.Text="no-match-7f5";await Wait(()=>list.Items.Count==0,"empty search returns no device");
     search.Text="";await Wait(()=>list.Items.Count==2,"clearing search restores list");
-    list.Items[1].Selected=true;var target=Walk(f).OfType<TextBox>().First(x=>x.AccessibleName=="远程设备识别码");
-    Check(target.Text==test.Identity.device.id,"device selection populates full ID");
+    list.Items[1].Selected=true;var target=Walk(f).OfType<TextBox>().First(x=>x.AccessibleName=="对方设备码");
+    Check(FriendlyDeviceCode.Normalize(target.Text)==test.Identity.device.code,"device selection populates friendly code");
     Capture(f,"02-two-test-devices.png");f.Size=f.MinimumSize;await Task.Delay(250);
     Capture(f,"03-minimum-window.png");Check(true,"minimum window rendered");
-    var request=await test.Request(owner.Identity.device.id);
+        var connect=(Button)type.GetField("connect",flag).GetValue(f);
+    target.Text="123";Check(!connect.Enabled,"incomplete device code disables connect");
+    target.Text=FriendlyDeviceCode.Format(owner.Identity.device.code);Check(!connect.Enabled,"self code disables connect");
+    target.Text=FriendlyDeviceCode.Format(test.Identity.device.code);Check(connect.Enabled,"valid peer code enables a single connection action");
+    connect.PerformClick();
+    await Wait(()=>type.GetField("active",flag).GetValue(f)!=null,"actual nine-digit connection request created");
+    var outbound=(Session)type.GetField("active",flag).GetValue(f);
+    Check(outbound.host==test.Identity.device.id&&outbound.state=="requested","friendly code maps to exact peer and waits for consent");
+    await test.Decide(outbound.id,false);
+    await Wait(()=>type.GetField("active",flag).GetValue(f)==null,"peer decline ends pending connection");
+    var request=await test.Request(owner.Identity.device.code);
     await Wait(()=>{var current=(Session)type.GetField("active",flag).GetValue(f);return current!=null&&current.id==request.id;},"native invitation visible with local authorization lease");
     Walk(f).OfType<Button>().Single(x=>x.Text=="拒绝").PerformClick();
     await Wait(()=>type.GetField("active",flag).GetValue(f)==null,"local decline clears invitation immediately");

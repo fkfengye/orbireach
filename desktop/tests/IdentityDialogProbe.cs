@@ -57,7 +57,7 @@ internal static class IdentityDialogProbe {
     Show(f);
     var approve=Get<Button>(f,"pairApprove");var check=Get<CheckBox>(f,"pairFingerprintConfirmed");
     Check(!f.Approved&&!check.Checked&&!approve.Enabled,"pair approval is disabled until explicit fingerprint confirmation");
-    Check(Get<TextBox>(f,"localPairFingerprint").Text.Replace(Environment.NewLine,"")==local&&Get<TextBox>(f,"peerPairFingerprint").Text.Replace(Environment.NewLine,"")==peer,"both complete public fingerprints shown");
+    Check(Get<Label>(f,"pairComparisonCode").Text==PairingVerificationCode.Create(proposal,peer,local)&&PairingVerificationCode.Create(proposal,local,peer)!=PairingVerificationCode.Create(new string('2',32),local,peer),"comparison code identical on both sides and bound to proposal");
     Check(f.Controls.Cast<Control>().All(c=>c.Left>=0&&c.Top>=0&&c.Right<=f.ClientSize.Width&&c.Bottom<=f.ClientSize.Height),"pair consent dialog fits at current DPI "+f.DeviceDpi);
     using(var bmp=new Bitmap(f.Width,f.Height)){bmp.SetResolution(f.DeviceDpi,f.DeviceDpi);f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.Combine(Path.GetDirectoryName(args[2]),"pair-consent-probe.png"));}
     check.Checked=true;Check(approve.Enabled,"explicit independent fingerprint confirmation enables approval");

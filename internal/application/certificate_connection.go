@@ -85,7 +85,11 @@ func (s *Service) openCertificateConnection(proof ports.VerifiedPeerProof, name 
 		return nil, ErrUnauthorized
 	}
 	lease.certificateID = evidence.CertificateID
-	d := domain.Device{ID: id, Name: name, CanShare: canShare, LastSeen: s.now()}
+	code, e := s.allocateCode()
+	if e != nil {
+		return nil, e
+	}
+	d := domain.Device{ID: id, Code: code, Name: name, CanShare: canShare, LastSeen: s.now()}
 	s.devices[id] = &record{device: d, identityID: fp, lease: lease}
 	// No token minted, no token-map entry and no legacy registration fallback.
 	return &certificateConnection{service: s, device: d, handle: lease.handle}, nil

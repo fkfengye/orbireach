@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"math/big"
+	"strconv"
 	"strings"
 	"universalremote/internal/domain"
 )
@@ -15,6 +17,26 @@ func RandomID(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// Called only under the service mutex. Never recycle a locator within this
+// service process. Codes are deliberately group-scoped and not secrets.
+func (s *Service) allocateCode() (string, error) {
+	if len(s.issuedCodes) >= 100000 {
+		return "", ErrLimit
+	}
+	for i := 0; i < 32; i++ {
+		n, e := rand.Int(rand.Reader, big.NewInt(900000000))
+		if e != nil {
+			return "", e
+		}
+		code := strconv.FormatInt(n.Int64()+100000000, 10)
+		if _, exists := s.issuedCodes[code]; !exists {
+			s.issuedCodes[code] = struct{}{}
+			return code, nil
+		}
+	}
+	return "", ErrConflict
 }
 func (s *Service) Register(secret, name string, canShare bool) (Credentials, error) {
 	hash := sha256.Sum256([]byte(secret))
@@ -42,7 +64,14 @@ func (s *Service) Register(secret, name string, canShare bool) (Credentials, err
 	if len(s.devices) >= maxDevices {
 		return Credentials{}, ErrLimit
 	}
-	d := domain.Device{ID: id, Name: name, CanShare: canShare, LastSeen: s.now()}
+	if s.devices[id] != nil {
+		return Credentials{}, ErrConflict
+	}
+	code, err := s.allocateCode()
+	if err != nil {
+		return Credentials{}, err
+	}
+	d := domain.Device{ID: id, Code: code, Name: name, CanShare: canShare, LastSeen: s.now()}
 	th := sha256.Sum256([]byte(token))
 	s.devices[id] = &record{device: d, tokenHash: th}
 	s.tokens[th] = id

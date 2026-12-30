@@ -40,6 +40,7 @@ func (c DirectoryCommand) Valid() bool {
 
 type DirectoryPeer struct {
 	DeviceID    string `json:"deviceId"`
+	Code        string `json:"code"`
 	Fingerprint string `json:"fingerprint"`
 	Paired      bool   `json:"paired"`
 }
@@ -51,6 +52,7 @@ type DirectoryProposal struct {
 	Expires         time.Time `json:"expires"`
 }
 type DirectorySnapshot struct {
+	SelfCode        string              `json:"selfCode"`
 	SelfFingerprint string              `json:"selfFingerprint"`
 	Peers           []DirectoryPeer     `json:"peers"`
 	Proposals       []DirectoryProposal `json:"proposals"`
@@ -62,14 +64,16 @@ type DirectoryResponse struct {
 }
 
 func (r DirectoryResponse) Valid(identity string) bool {
-	if (r.Operation != "list" && r.Operation != "begin" && r.Operation != "approve" && r.Operation != "reject" && r.Operation != "revoke") || (r.Result != "ok" && r.Result != "rejected") || r.Snapshot.SelfFingerprint != identity || !domain.ValidCertificateDigest(identity) || r.Snapshot.Peers == nil || r.Snapshot.Proposals == nil || len(r.Snapshot.Peers) > 23 || len(r.Snapshot.Proposals) > 23 {
+	if (r.Operation != "list" && r.Operation != "begin" && r.Operation != "approve" && r.Operation != "reject" && r.Operation != "revoke") || (r.Result != "ok" && r.Result != "rejected") || r.Snapshot.SelfFingerprint != identity || !domain.ValidCertificateDigest(identity) || !domain.ValidDeviceCode(r.Snapshot.SelfCode) || r.Snapshot.Peers == nil || r.Snapshot.Proposals == nil || len(r.Snapshot.Peers) > 23 || len(r.Snapshot.Proposals) > 23 {
 		return false
 	}
 	ids, peers, proposals := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	codes := map[string]bool{r.Snapshot.SelfCode: true}
 	for _, p := range r.Snapshot.Peers {
-		if !lowerHex(p.DeviceID, 32) || !domain.ValidCertificateDigest(p.Fingerprint) || p.Fingerprint == identity || ids[p.DeviceID] || peers[p.Fingerprint] {
+		if !lowerHex(p.DeviceID, 32) || !domain.ValidDeviceCode(p.Code) || codes[p.Code] || !domain.ValidCertificateDigest(p.Fingerprint) || p.Fingerprint == identity || ids[p.DeviceID] || peers[p.Fingerprint] {
 			return false
 		}
+		codes[p.Code] = true
 		ids[p.DeviceID] = true
 		peers[p.Fingerprint] = true
 	}

@@ -59,12 +59,12 @@ func (c *certificateConnection) directorySnapshot() (ports.DirectorySnapshot, er
 	if e != nil || !s.bound(actor) {
 		return ports.DirectorySnapshot{}, ErrUnauthorized
 	}
-	snap := ports.DirectorySnapshot{SelfFingerprint: actor.identityID, Peers: []ports.DirectoryPeer{}, Proposals: []ports.DirectoryProposal{}}
+	snap := ports.DirectorySnapshot{SelfCode: actor.device.Code, SelfFingerprint: actor.identityID, Peers: []ports.DirectoryPeer{}, Proposals: []ports.DirectoryProposal{}}
 	for _, d := range s.devices {
 		if d == actor || !s.bound(d) {
 			continue
 		}
-		snap.Peers = append(snap.Peers, ports.DirectoryPeer{DeviceID: d.device.ID, Fingerprint: d.identityID, Paired: s.trust.registry.Trusted(actor.identityID, d.identityID)})
+		snap.Peers = append(snap.Peers, ports.DirectoryPeer{DeviceID: d.device.ID, Code: d.device.Code, Fingerprint: d.identityID, Paired: s.trust.registry.Trusted(actor.identityID, d.identityID)})
 	}
 	for _, p := range s.trust.proposals {
 		if !s.currentPairing(p) {

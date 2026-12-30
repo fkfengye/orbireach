@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -140,7 +140,7 @@ namespace RemoteLink {
   int stage;public int Stage{get{return stage;}set{stage=value;Invalidate();}}
   public StepStrip(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor|ControlStyles.ResizeRedraw,true);BackColor=Color.Transparent;TabStop=false;AccessibleName="Session progress";}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;Design.PaintBackdrop(this,g);g.SmoothingMode=SmoothingMode.AntiAlias;string[] labels={"选择设备","确认授权","建立会话"};Func<int,int> d=n=>Design.Px(this,n);float unit=Width/3f,cy=d(16);
+   var g=e.Graphics;Design.PaintBackdrop(this,g);g.SmoothingMode=SmoothingMode.AntiAlias;string[] labels={"输入设备码","对方确认","开始观看"};Func<int,int> d=n=>Design.Px(this,n);float unit=Width/3f,cy=d(16);
    using(var p=new Pen(Design.Line,2))g.DrawLine(p,unit/2,cy,Width-unit/2,cy);
    for(int i=0;i<3;i++){var center=unit*(i+.5f);var c=i<=stage?Design.Accent:Color.FromArgb(194,202,218);Design.Fill(g,new RectangleF(center-d(12),cy-d(12),d(24),d(24)),d(12),i==stage?Design.AccentSoft:Design.Canvas);using(var b=new SolidBrush(c))g.FillEllipse(b,center-d(5),cy-d(5),d(10),d(10));
     using(var font=Design.PixelFont(this,8.5f,i==stage))TextRenderer.DrawText(g,labels[i],font,new Rectangle((int)(unit*i),d(31),(int)unit,d(24)),i==stage?Design.Accent:Design.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}
