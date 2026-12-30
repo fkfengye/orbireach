@@ -35,4 +35,20 @@ $p=Start-Process -FilePath $uiExe -WorkingDirectory $out -ArgumentList ('"'+$uiR
 if(!$p.WaitForExit(30000)){throw 'UI probe timeout'}
 Get-Content -LiteralPath $uiReport
 if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $uiReport -Pattern '^FAIL')){throw 'UI probe failed'}
+
+$env:ORBIREACH_TEST_CERT_DIR=$out
+go test -count=1 -v ./cmd/certificate-inspect -run '^TestWindowsInspectionPublicFixtures$'
+if($LASTEXITCODE -ne 0){throw 'public DER fixtures failed'}
+go build -o (Join-Path $out 'certificate-inspect.exe') ./cmd/certificate-inspect
+if($LASTEXITCODE -ne 0){throw 'public DER parser build failed'}
+$certUi=Join-Path $out 'CertificateCenterProbe.exe'
+$files=@('desktop/tests/CertificateCenterProbe.cs','desktop/src/CertificateInspector.cs','desktop/src/CertificateCenterDialog.cs','desktop/src/EnrollmentApprovalDialog.cs','desktop/src/LocalIdentity.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+& $csc /nologo /target:winexe /platform:x64 ('/out:'+$certUi) /win32manifest:desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll $files
+if($LASTEXITCODE -ne 0){throw 'certificate UI probe compile failed'}
+Copy-Item -LiteralPath 'desktop/assets/RemoteLink.exe.config' -Destination ($certUi+'.config')
+$certReport=Join-Path $out 'certificate-center-probe.txt'
+$p=Start-Process -FilePath $certUi -WorkingDirectory $out -ArgumentList ('"'+$certReport+'" "'+$der+'"') -PassThru -WindowStyle Hidden
+if(!$p.WaitForExit(60000)){throw 'certificate center probe timeout'}
+Get-Content -LiteralPath $certReport
+if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $certReport -Pattern '^FAIL')){throw 'certificate center probe failed'}
 Write-Output ('Local identity test artifacts: '+$out)

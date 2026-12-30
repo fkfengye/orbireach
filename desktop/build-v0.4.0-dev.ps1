@@ -9,6 +9,8 @@ $dist=Join-Path (Join-Path (Get-Location) 'desktop') $OutputName
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 go build -o (Join-Path $dist 'remote-hub.exe') ./cmd/remote-hub
 if($LASTEXITCODE -ne 0){throw 'Go build failed'}
+go build -o (Join-Path $dist 'certificate-inspect.exe') ./cmd/certificate-inspect
+if($LASTEXITCODE -ne 0){throw 'Certificate inspector build failed'}
 $env:ORBIREACH_DEV_OUTPUT_NAME=$OutputName
 @'
 import os,pathlib,zipfile,shutil

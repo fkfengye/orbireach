@@ -17,6 +17,17 @@ class UiProbeV3 {
     await Wait(()=>Walk(f).OfType<Label>().Any(x=>x.Text.Contains("已连接设备组"))&&Walk(f).OfType<ListView>().First().Items.Count==1,"online native workstation");
     Capture(f,"01-overview.png");Check(true,"default window rendered");
     Check(Walk(f).OfType<Button>().Any(x=>x.Text=="本机身份"),"native local identity navigation is visible");
+    Check(Walk(f).OfType<Button>().Any(x=>x.Text=="证书中心"),"native certificate center navigation is visible");
+    bool centerOpened=false;
+    using(var dialogTimer=new System.Windows.Forms.Timer(){Interval=100}){
+     dialogTimer.Tick+=(sender,eventArgs)=>{
+      var center=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>x.Text=="证书中心 · OrbiReach");
+      if(center!=null){centerOpened=Walk(center).Any(x=>x.Name=="certificateOpenCsr")&&Walk(center).Any(x=>x.Name=="certificateOpenCert");dialogTimer.Stop();center.Close();}
+     };
+     dialogTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Text=="证书中心").PerformClick();dialogTimer.Stop();
+    }
+    Check(centerOpened,"actual native sidebar opens certificate center");
+
     var type=f.GetType();var flag=BindingFlags.Instance|BindingFlags.NonPublic;
     // Only the dedicated, disposable probe instance's in-memory group is accessed.
     var owner=(HubApi)type.GetField("api",flag).GetValue(f);

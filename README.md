@@ -99,6 +99,14 @@ enrollment/revocation endpoint, or remote authentication path is enabled.
 See [certificate admission and revocation](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-certificate-policy.md).
 Use `-OutputName dist-v0.4.0-dev-certpolicy` for the separate preview.
 
+The native Windows sidebar now includes a Certificate Center. It explicitly
+inspects selected public DER CSR and certificate files using the bundled
+`certificate-inspect.exe` helper. It displays both complete fingerprints,
+local public-key matching and certificate validity, without trusting, issuing
+or installing any certificate. The separate enrollment approval view is
+tested but not connected to a real issuer. See [native Certificate Center](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-certificate-center.md).
+Use `-OutputName dist-v0.4.0-dev-certcenter` and keep the entire directory.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.

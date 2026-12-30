@@ -19,6 +19,8 @@ for n in ["index.html","media.css","media.js"]:shutil.copy2(p/"media"/n,out/"med
 shutil.copy2("remote-hub.exe",out/"remote-hub.exe")
 '@ | python -
 if($LASTEXITCODE -ne 0){throw 'SDK extraction failed'}
+go build -o desktop/dist-v0.3.2/certificate-inspect.exe ./cmd/certificate-inspect
+if($LASTEXITCODE -ne 0){throw 'Certificate inspector build failed'}
 Copy-Item -LiteralPath 'desktop\assets\RemoteLink.exe.config' -Destination 'desktop\dist-v0.3.2\RemoteLink.exe.config'
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $files=Get-ChildItem -LiteralPath 'desktop\src' -Filter '*.cs' | ForEach-Object FullName
