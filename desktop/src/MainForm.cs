@@ -12,6 +12,7 @@ namespace RemoteLink {
   LocalHub owned;
   HubApi api;
   string groupKey;
+  TrustedServiceProfile trustedService;
   Session active;
   SessionSafetyLease safety;
   readonly HashSet<string> retiredSessions=new HashSet<string>();
@@ -266,7 +267,9 @@ namespace RemoteLink {
     var address=new TextBox(){Text=api!=null?api.BaseUri.AbsoluteUri:"https://",Font=new Font("Consolas",10)};At(f,address,24,230,510,30);
     At(f,Caption("登记密钥",10,Muted),24,265,490,24);
     var input=new TextBox(){UseSystemPasswordChar=true};At(f,input,24,292,510,30);
-    var join=StyleButton(new SoftButton(),"加入设备组",true);At(f,join,362,338,172,42);join.DialogResult=DialogResult.OK;f.AcceptButton=join;
+    var secureConfig=StyleButton(new SoftButton(),trustedService==null?"可信服务配置":"已配置可信服务");secureConfig.Name="groupServiceTrust";At(f,secureConfig,24,338,176,42);
+    secureConfig.Click+=(s,e)=>{using(var dialog=new ServiceTrustDialog(trustedService)){if(dialog.ShowDialog(f)==DialogResult.OK&&dialog.SelectedProfile!=null){trustedService=dialog.SelectedProfile;secureConfig.Text="已配置可信服务";}}};
+    var join=StyleButton(new SoftButton(),"加入临时设备组",true);At(f,join,362,338,172,42);join.DialogResult=DialogResult.OK;f.AcceptButton=join;
     f.ResumeLayout(true);if(f.ShowDialog(this)!=DialogResult.OK)return;
     if(active!=null){MessageBox.Show(this,"请先结束当前会话。");return;}
     string addr=address.Text.Trim(),key=input.Text;

@@ -39,6 +39,8 @@ go build -o (Join-Path $stage 'certificate-inspect.exe') ./cmd/certificate-inspe
 if($LASTEXITCODE -ne 0){throw 'Certificate inspector build failed'}
 go build -o (Join-Path $stage 'enrollment-lab.exe') ./cmd/enrollment-lab
 if($LASTEXITCODE -ne 0){throw 'Enrollment lab build failed'}
+go build -o (Join-Path $stage 'service-trust.exe') ./cmd/service-trust
+if($LASTEXITCODE -ne 0){throw 'Service trust helper build failed'}
 $env:ORBIREACH_BUILD_STAGE=$stage
 $env:ORBIREACH_BUILD_VERSION=$Version
 @'

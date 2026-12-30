@@ -10,14 +10,21 @@ import re
 import uuid
 import zipfile
 
-RUNTIME = {
+RUNTIME_V1 = {
     "RemoteLink.exe", "RemoteLink.exe.config", "remote-hub.exe",
     "certificate-inspect.exe", "enrollment-lab.exe",
     "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll",
     "WebView2Loader.dll", "WebView2-LICENSE.txt", "WebView2-NOTICE.txt",
     "media/index.html", "media/media.css", "media/media.js",
 }
-OPTIONAL_LEGACY = {"certificate-inspect.exe", "enrollment-lab.exe"}
+RUNTIME = RUNTIME_V1 | {"service-trust.exe"}
+OPTIONAL_LEGACY = {"certificate-inspect.exe", "enrollment-lab.exe", "service-trust.exe"}
+
+def manifest_runtime(manifest):
+    schema = manifest.get("schema")
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("Unknown runtime manifest schema")
+    return RUNTIME_V1 if schema == 1 else RUNTIME
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -44,7 +51,7 @@ def create(root, label, full_date):
             raise ValueError(f"Empty runtime file: {name}")
         files.append({"path": name, "size": p.stat().st_size, "sha256": digest(p)})
     manifest = {
-        "schema": 1, "product": "OrbiReach", "versionLabel": label,
+        "schema": 2, "product": "OrbiReach", "versionLabel": label,
         "fullLocalDate": full_date, "platform": "windows", "architecture": "x64",
         "kind": "development-runnable-folder",
         "sourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -61,10 +68,11 @@ def copy_verified(source, dest, legacy=False):
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         entries = manifest.get("files")
-        if manifest.get("schema") != 1 or not isinstance(entries, list):
+        expected = manifest_runtime(manifest)
+        if not isinstance(entries, list):
             raise ValueError("Invalid manifest")
         names = [e.get("path") for e in entries]
-        if len(names) != len(RUNTIME) or set(names) != RUNTIME:
+        if len(names) != len(expected) or set(names) != expected:
             raise ValueError("Unexpected manifest file list")
         for e in entries:
             p = checked_file(source, e["path"])
@@ -96,7 +104,8 @@ def package(source, dest):
     manifest_path = source / "build-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     entries = manifest["files"]
-    if manifest.get("schema") != 1 or manifest.get("versionLabel") != label or len(entries) != len(RUNTIME) or {e["path"] for e in entries} != RUNTIME:
+    runtime = manifest_runtime(manifest)
+    if manifest.get("versionLabel") != label or len(entries) != len(runtime) or {e["path"] for e in entries} != runtime:
         raise ValueError("Unexpected manifest or package label")
     sidecar = dest.with_name(dest.name + ".sha256")
     if dest.exists() or sidecar.exists():
@@ -111,7 +120,7 @@ def package(source, dest):
                 z.write(p, label + "/" + e["path"])
             z.write(manifest_path, label + "/build-manifest.json")
         with zipfile.ZipFile(tmp) as z:
-            expected = {label + "/" + n for n in RUNTIME | {"build-manifest.json"}}
+            expected = {label + "/" + n for n in runtime | {"build-manifest.json"}}
             if set(z.namelist()) != expected or len(z.namelist()) != len(expected) or z.testzip() is not None:
                 raise ValueError("Unexpected or damaged ZIP contents")
             for e in entries:
@@ -122,7 +131,7 @@ def package(source, dest):
         tmp.rename(dest)
         with sidecar.open("x", encoding="ascii") as f:
             f.write(digest(dest) + "  " + dest.name + "\n")
-        print("Verified ZIP with 13 runtime files and build manifest; no private/runtime data")
+        print(f"Verified ZIP with {len(runtime)} runtime files and build manifest; no private/runtime data")
         print("SHA-256: " + digest(dest))
     finally:
         if tmp.exists():

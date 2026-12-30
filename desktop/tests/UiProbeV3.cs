@@ -38,6 +38,25 @@ class UiProbeV3 {
     }
     Check(statusOpened,"actual native sidebar opens consent-gated status diagnostic without starting it");
 
+    bool trustConfigOpened=false;
+    using(var groupTimer=new System.Windows.Forms.Timer(){Interval=100}){
+     groupTimer.Tick+=(sender,eventArgs)=>{
+      var group=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="groupServiceTrust"));
+      if(group==null)return;
+      groupTimer.Stop();
+      using(var trustTimer=new System.Windows.Forms.Timer(){Interval=100}){
+       trustTimer.Tick+=(ss,ee)=>{
+        var trust=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="serviceVerify"));
+        if(trust!=null){trustConfigOpened=Walk(trust).OfType<Button>().Any(x=>x.Name=="serviceVerify"&&!x.Enabled);trustTimer.Stop();trust.Close();}
+       };
+       trustTimer.Start();Walk(group).OfType<Button>().Single(x=>x.Name=="groupServiceTrust").PerformClick();trustTimer.Stop();
+      }
+      group.Close();
+     };
+     groupTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Text=="设备组 / 设置").PerformClick();groupTimer.Stop();
+    }
+    Check(trustConfigOpened,"actual group settings opens service configuration without automatic verification");
+
     var type=f.GetType();var flag=BindingFlags.Instance|BindingFlags.NonPublic;
     // Only the dedicated, disposable probe instance's in-memory group is accessed.
     var owner=(HubApi)type.GetField("api",flag).GetValue(f);
