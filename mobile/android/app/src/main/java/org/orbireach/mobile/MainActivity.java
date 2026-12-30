@@ -41,9 +41,16 @@ public final class MainActivity extends Activity {
   page.addView(connect);page.addView(disconnect);page.addView(prepare);page.addView(importProfile);
   page.addView(text("在线设备",19,INK));peers=new LinearLayout(this);peers.setOrientation(LinearLayout.VERTICAL);page.addView(peers);
   page.addView(text("此开发版仅连接和添加设备，暂不发送或观看屏幕。",13,MUTED));
+  Button compatibility=button("设备检测");page.addView(compatibility);compatibility.setOnClickListener(v->deviceCheck());
   connect.setOnClickListener(v->startConnection());disconnect.setOnClickListener(v->stop("已断开"));
   prepare.setOnClickListener(v->prepareEnrollment());importProfile.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);});
   updateButtons(false);
+ }
+ private void deviceCheck(){
+  boolean tls13=false;
+  try{javax.net.ssl.SSLContext ctx=javax.net.ssl.SSLContext.getInstance("TLSv1.3");ctx.init(null,null,null);for(String protocol:ctx.getSupportedSSLParameters().getProtocols())if("TLSv1.3".equals(protocol))tls13=true;}catch(Exception ignored){}
+  String note="Android API: "+android.os.Build.VERSION.SDK_INT+"\nABI: "+android.text.TextUtils.join(", ",android.os.Build.SUPPORTED_ABIS)+"\nTLS 1.3: "+(tls13?"系统提供支持":"待适配")+"\n这是本机检测，尚未与电脑建立连接。";
+  new AlertDialog.Builder(this).setTitle("设备适配检测").setMessage(note).setPositiveButton("关闭",null).show();
  }
  private int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(10),0,dp(8));return t;}
