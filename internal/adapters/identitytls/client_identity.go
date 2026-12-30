@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"sync/atomic"
 	"time"
 	"universalremote/internal/domain"
+	"universalremote/internal/ports"
 )
 
 type ClientIdentity struct {
@@ -15,12 +17,19 @@ type ClientIdentity struct {
 	certificateID string
 	publicKey     []byte
 	validUntil    time.Time
+	consumed      *atomic.Bool
 }
 
 func (i ClientIdentity) Fingerprint() string   { return i.fingerprint }
 func (i ClientIdentity) CertificateID() string { return i.certificateID }
 func (i ClientIdentity) ValidUntil() time.Time { return i.validUntil }
-func (i ClientIdentity) PublicKeyDER() []byte  { return append([]byte(nil), i.publicKey...) }
+func (i ClientIdentity) Consume() (ports.PeerEvidence, error) {
+	if i.consumed == nil || !i.consumed.CompareAndSwap(false, true) {
+		return ports.PeerEvidence{}, domain.ErrUnauthorized
+	}
+	return ports.PeerEvidence{Fingerprint: i.fingerprint, CertificateID: i.certificateID, PublicKeyDER: i.PublicKeyDER(), ValidUntil: i.validUntil}, nil
+}
+func (i ClientIdentity) PublicKeyDER() []byte { return append([]byte(nil), i.publicKey...) }
 
 // VerifyClientState must be called with the server-side state of a fresh
 // completed TLS handshake, never caller-supplied JSON or certificates alone.
@@ -79,5 +88,5 @@ func VerifyClientState(state tls.ConnectionState, roots *x509.CertPool, now time
 	if !now.Before(until) {
 		return deny()
 	}
-	return ClientIdentity{fingerprint: fp, certificateID: domain.CertificateDigest(leaf.Raw), publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until}, nil
+	return ClientIdentity{fingerprint: fp, certificateID: domain.CertificateDigest(leaf.Raw), publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until, consumed: &atomic.Bool{}}, nil
 }

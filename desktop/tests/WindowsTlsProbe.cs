@@ -42,6 +42,7 @@ internal static class WindowsTlsProbe {
    var pin=Convert.FromBase64String(Console.ReadLine());
    var target=Console.ReadLine();
    var expectedFingerprint=Console.ReadLine()=="mismatch"?new string('0',64):identity.Fingerprint;
+   bool probeConnection=Console.ReadLine()=="connection-status";
    if(port<1||port>65535 || (target!="orbireach.test"&&target!="wrong.test"))throw new InvalidOperationException();
    try{
     using(var client=certLine=="-"?null:store.OpenTlsCertificate(Convert.FromBase64String(certLine),expectedFingerprint))
@@ -62,6 +63,7 @@ internal static class WindowsTlsProbe {
        throw new AuthenticationException("Mutual TLS not established");
       ssl.WriteByte(0x43);ssl.Flush();
       if(ssl.ReadByte()!=0x4f)throw new AuthenticationException("No authenticated server acknowledgement");
+      if(probeConnection){ssl.WriteByte(0x51);ssl.Flush();if(ssl.ReadByte()!=0x50)throw new AuthenticationException("No connection-bound status reply");Console.WriteLine("PASS CONNECTION STATUS");}
       Console.WriteLine("PASS TLS "+ssl.SslProtocol);
       result=0;
      }

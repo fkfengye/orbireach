@@ -36,7 +36,7 @@ func (s *Service) Register(secret, name string, canShare bool) (Credentials, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	if s.trust != nil && s.trust.clockUnsafe {
+	if s.trust != nil && (s.trust.clockUnsafe || s.trust.certificateRequired) {
 		return Credentials{}, ErrUnauthorized
 	}
 	if len(s.devices) >= maxDevices {
@@ -48,32 +48,13 @@ func (s *Service) Register(secret, name string, canShare bool) (Credentials, err
 	s.tokens[th] = id
 	return Credentials{Device: d, Token: token}, nil
 }
-func (s *Service) auth(token string) (*record, error) {
-	if len(token) != 64 {
-		return nil, ErrUnauthorized
-	}
-	id, ok := s.tokens[sha256.Sum256([]byte(token))]
-	if !ok {
-		return nil, ErrUnauthorized
-	}
-	d := s.devices[id]
-	if d == nil {
-		return nil, ErrUnauthorized
-	}
-	now := s.now()
-	if d.identityID != "" && !d.lease.valid(now) {
-		s.removeDevice(id, "authentication expired")
-		s.prunePairProposals()
-		return nil, ErrUnauthorized
-	}
-	d.device.LastSeen = now
-	return d, nil
-}
-func (s *Service) Poll(token string) (Poll, error) {
+func (s *Service) auth(token string) (*record, error) { return s.authorize(legacyActor(token)) }
+func (s *Service) Poll(token string) (Poll, error)    { return s.pollAs(legacyActor(token)) }
+func (s *Service) pollAs(actor actorRef) (Poll, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	d, e := s.auth(token)
+	d, e := s.authorize(actor)
 	if e != nil {
 		return Poll{}, e
 	}
@@ -92,15 +73,20 @@ func (s *Service) Poll(token string) (Poll, error) {
 	d.events = nil
 	return out, nil
 }
-func (s *Service) Logout(token string) error {
+func (s *Service) Logout(token string) error { return s.logoutAs(legacyActor(token)) }
+func (s *Service) logoutAs(actor actorRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	d, e := s.auth(token)
+	d, e := s.authorize(actor)
 	if e != nil {
 		return e
 	}
-	s.removeDevice(d.device.ID, "logged out")
+	reason := "logged out"
+	if actor.handle != "" {
+		reason = "authenticated connection closed"
+	}
+	s.removeDevice(d.device.ID, reason)
 	s.prunePairProposals()
 	return nil
 }

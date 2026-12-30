@@ -3,10 +3,13 @@ package application
 import "universalremote/internal/domain"
 
 func (s *Service) Request(token, target string) (domain.Session, error) {
+	return s.requestAs(legacyActor(token), target)
+}
+func (s *Service) requestAs(actor actorRef, target string) (domain.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	viewer, e := s.auth(token)
+	viewer, e := s.authorize(actor)
 	if e != nil {
 		return domain.Session{}, e
 	}
@@ -39,10 +42,13 @@ func (s *Service) Request(token, target string) (domain.Session, error) {
 	return ss, nil
 }
 func (s *Service) Decide(token, id string, accept bool) (domain.Session, error) {
+	return s.decideAs(legacyActor(token), id, accept)
+}
+func (s *Service) decideAs(actor actorRef, id string, accept bool) (domain.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	d, e := s.auth(token)
+	d, e := s.authorize(actor)
 	if e != nil {
 		return domain.Session{}, e
 	}
@@ -72,10 +78,13 @@ func (s *Service) Decide(token, id string, accept bool) (domain.Session, error) 
 	return ss, nil
 }
 func (s *Service) Signal(token, id, kind, sdp string) error {
+	return s.signalAs(legacyActor(token), id, kind, sdp)
+}
+func (s *Service) signalAs(actor actorRef, id, kind, sdp string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	d, e := s.auth(token)
+	d, e := s.authorize(actor)
 	if e != nil {
 		return e
 	}
@@ -93,11 +102,12 @@ func (s *Service) Signal(token, id, kind, sdp string) error {
 	s.negotiation[id] = kind
 	return nil
 }
-func (s *Service) End(token, id string) error {
+func (s *Service) End(token, id string) error { return s.endAs(legacyActor(token), id) }
+func (s *Service) endAs(actor actorRef, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	d, e := s.auth(token)
+	d, e := s.authorize(actor)
 	if e != nil {
 		return e
 	}

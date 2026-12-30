@@ -187,7 +187,11 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		} else {
 			listener.SetDeadline(time.Now().Add(8 * time.Second))
 		}
-		if _, err = fmt.Fprintf(in, "%d\n%s\n%s\n%s\n%s\n", listener.Addr().(*net.TCPAddr).Port, certText, pin, target, expected); err != nil {
+		probeMode := "handshake"
+		if mode == "admitted" {
+			probeMode = "connection-status"
+		}
+		if _, err = fmt.Fprintf(in, "%d\n%s\n%s\n%s\n%s\n%s\n", listener.Addr().(*net.TCPAddr).Port, certText, pin, target, expected, probeMode); err != nil {
 			t.Fatal(err)
 		}
 		in.Close()
@@ -255,38 +259,80 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 							if enrollment != nil {
 								liveService = newCertificateGuardedService(secret, time.Now, liveRegistry, enrollment)
 							}
-							d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
-							if e != nil {
-								t.Fatal(e)
-							}
-							credentials, e := liveService.Register(secret, "native fixture", false)
-							if e != nil {
-								t.Fatal(e)
-							}
+							var credentials Credentials
 							var handle string
+							var boundConnection *certificateConnection
 							if enrollment != nil {
-								handle, e = liveService.bindVerifiedCertificate(credentials.Token, d.ID, verified.CertificateID(), verified.ValidUntil())
+								boundConnection, e = liveService.openCertificateConnection(verified, "native fixture", false)
+								if e != nil {
+									t.Fatal(e)
+								}
+								if _, e = boundConnection.Poll(); e != nil {
+									t.Fatal("connection-scoped poll after actual Windows TLS", e)
+								}
+								if len(liveService.tokens) != 0 {
+									t.Fatal("certificate connection minted legacy bearer")
+								}
+								if _, e = liveService.Poll(boundConnection.device.ID); !errors.Is(e, ErrUnauthorized) {
+									t.Fatal("public ID used as credential", e)
+								}
 							} else {
+								d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
+								if e != nil {
+									t.Fatal(e)
+								}
+								credentials, e = liveService.Register(secret, "native fixture", false)
+								if e != nil {
+									t.Fatal(e)
+								}
 								handle, e = liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
+								if e != nil {
+									t.Fatal(e)
+								}
+								if e = liveService.checkVerifiedConnection(credentials.Token, handle); e != nil {
+									t.Fatal("live lease", e)
+								}
 							}
-							if e != nil {
-								t.Fatal(e)
-							}
-							if e = liveService.checkVerifiedConnection(credentials.Token, handle); e != nil {
-								t.Fatal("live lease", e)
-							}
+
 							if _, e = secure.Write([]byte{0x4f}); e != nil {
 								t.Fatal("ack", e)
+							}
+							if boundConnection != nil {
+								// Actual encrypted in-connection status byte;
+								// no bearer credential or device ID is sent.
+								var op [1]byte
+								if _, e = io.ReadFull(secure, op[:]); e != nil || op[0] != 0x51 {
+									t.Fatal("expected native status request", e)
+								}
+								status, e := boundConnection.Poll()
+								if e != nil || len(status.Devices) != 1 || status.Devices[0].ID != boundConnection.device.ID {
+									t.Fatal("bound status denied", e)
+								}
+								if _, e = secure.Write([]byte{0x50}); e != nil {
+									t.Fatal(e)
+								}
+								t.Log("native encrypted status request dispatched through exact connection")
 							}
 							var after [1]byte
 							n, closeErr := secure.Read(after[:])
 							if n != 0 || (!errors.Is(closeErr, io.EOF) && !errors.Is(closeErr, io.ErrUnexpectedEOF)) {
 								t.Fatal("native close not observed", n, closeErr)
 							}
-							liveService.disconnectVerifiedConnection(handle)
-							if _, e = liveService.Poll(credentials.Token); !errors.Is(e, ErrUnauthorized) {
-								t.Fatal("native disconnect left login active", e)
+							if boundConnection != nil {
+								boundConnection.Close()
+								if _, e = boundConnection.Poll(); !errors.Is(e, ErrUnauthorized) {
+									t.Fatal("closed native TLS connection left login active", e)
+								}
+								if _, e = liveService.openCertificateConnection(verified, "replay", false); !errors.Is(e, ErrUnauthorized) {
+									t.Fatal("replayed native proof", e)
+								}
+							} else {
+								liveService.disconnectVerifiedConnection(handle)
+								if _, e = liveService.Poll(credentials.Token); !errors.Is(e, ErrUnauthorized) {
+									t.Fatal("native disconnect left login active", e)
+								}
 							}
+
 							t.Logf("live CNG connection: TLS version=%#x -> observed close -> login revoked", state.Version)
 							if enrollment != nil {
 								if e = liveService.revokeCertificate(verified.CertificateID()); e != nil {
@@ -322,6 +368,9 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		if mode == "valid" || mode == "admitted" {
 			if err != nil || verified.Fingerprint() == "" || !strings.Contains(report, "PASS TLS Tls12") {
 				t.Fatal("mutual TLS failed", err, report, handshakeErr, acceptErr)
+			}
+			if mode == "admitted" && !strings.Contains(report, "PASS CONNECTION STATUS") {
+				t.Fatal("native application exchange not observed", report)
 			}
 			if !verified.ValidUntil().Equal(ca.NotAfter) {
 				t.Fatal("proof lifetime exceeded issuer", verified.ValidUntil(), ca.NotAfter)

@@ -24,10 +24,13 @@ func (s *Service) currentPairing(p pairingProposal) bool {
 		a.identityID == p.AIdentity && b.identityID == p.BIdentity
 }
 func (s *Service) beginPairing(token, peerID string) (pairingProposal, error) {
+	return s.beginPairingAs(legacyActor(token), peerID)
+}
+func (s *Service) beginPairingAs(ref actorRef, peerID string) (pairingProposal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	actor, peer, err := s.pairParticipants(token, peerID)
+	actor, peer, err := s.pairParticipants(ref, peerID)
 	if err != nil {
 		return pairingProposal{}, err
 	}
@@ -58,10 +61,13 @@ func (s *Service) beginPairing(token, peerID string) (pairingProposal, error) {
 	return p, nil
 }
 func (s *Service) decidePairing(token, id string, accept bool) error {
+	return s.decidePairingAs(legacyActor(token), id, accept)
+}
+func (s *Service) decidePairingAs(ref actorRef, id string, accept bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	actor, err := s.auth(token)
+	actor, err := s.authorize(ref)
 	if err != nil {
 		return err
 	}

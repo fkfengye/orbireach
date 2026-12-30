@@ -32,41 +32,19 @@ func newCertificateGuardedService(secret string, now func() time.Time, registry 
 	s.trust.certificateEnrollment = certs
 	return s
 }
-func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUntil time.Time) (string, error) {
-	return s.bindProof(token, identityID, "", certificateUntil)
-}
 
-// certificateID is taken from actual verified TLS leaf, not client metadata.
-func (s *Service) bindVerifiedCertificate(token, identityID, certificateID string, certificateUntil time.Time) (string, error) {
-	if certificateID == "" {
-		return "", ErrUnauthorized
-	}
-	return s.bindProof(token, identityID, certificateID, certificateUntil)
-}
-func (s *Service) bindProof(token, identityID, certificateID string, certificateUntil time.Time) (string, error) {
+// Historical test-only identity binding is deliberately unavailable to the
+// certificate-required composition. Its only login path is fresh proof.
+func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUntil time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
+	if s.trust == nil || s.trust.certificateRequired || s.trust.clockUnsafe || s.trust.registry == nil || !s.trust.registry.HasIdentity(identityID) {
+		return "", ErrUnauthorized
+	}
 	d, err := s.auth(token)
 	if err != nil {
 		return "", err
-	}
-	if s.trust == nil || s.trust.clockUnsafe || s.trust.registry == nil || !s.trust.registry.HasIdentity(identityID) {
-		return "", ErrUnauthorized
-	}
-	if s.trust.certificateRequired {
-		if s.trust.certificateEnrollment == nil {
-			return "", ErrUnauthorized
-		}
-		until, ok := s.trust.certificateEnrollment.admissionDeadline(certificateID, identityID)
-		if !ok {
-			return "", ErrUnauthorized
-		}
-		if until.Before(certificateUntil) {
-			certificateUntil = until
-		}
-	} else if certificateID != "" {
-		return "", ErrUnauthorized
 	}
 	if d.identityID != "" {
 		return "", ErrConflict
@@ -82,7 +60,6 @@ func (s *Service) bindProof(token, identityID, certificateID string, certificate
 	}
 	d.identityID = identityID
 	d.lease = lease
-	d.lease.certificateID = certificateID
 	return lease.handle, nil
 }
 
@@ -120,8 +97,8 @@ func (s *Service) canView(viewer, host *record) bool {
 	return s.bound(viewer) && s.bound(host) && s.trust.registry.Trusted(viewer.identityID, host.identityID)
 }
 
-func (s *Service) pairParticipants(token, peerID string) (*record, *record, error) {
-	actor, err := s.auth(token)
+func (s *Service) pairParticipants(ref actorRef, peerID string) (*record, *record, error) {
+	actor, err := s.authorize(ref)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -139,10 +116,13 @@ func (s *Service) pairParticipants(token, peerID string) (*record, *record, erro
 // can remove even an offline peer. Reconcile grants even if persistence fails;
 // a failed durable revoke still requires storage remediation.
 func (s *Service) revokeIdentityTrust(token, peerIdentityID string) error {
+	return s.revokeTrustAs(legacyActor(token), peerIdentityID)
+}
+func (s *Service) revokeTrustAs(ref actorRef, peerIdentityID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	actor, err := s.auth(token)
+	actor, err := s.authorize(ref)
 	if err != nil {
 		return err
 	}

@@ -132,6 +132,15 @@ private-key file, network endpoint or login permission is created.
 See [native local enrollment lab](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-enrollment-lab.md).
 Use `-OutputName dist-v0.4.0-dev-enrolllab2` for the separate preview.
 
+The certificate-required application composition now opens a connection
+directly from a one-time, independently verified TLS proof and exact
+certificate admission, without a legacy bearer registration. Each
+connection-scoped operation checks its private reference under the same
+state lock. The Windows loopback lab exchanges a fixed encrypted read-only
+status request and confirms close/replay denial. No production listener or
+client network authentication path is enabled. See [connection-scoped
+authorization](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-connection-gate.md).
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.
