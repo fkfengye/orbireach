@@ -81,6 +81,15 @@ two-device proof. Run `desktop/test-windows-tls.ps1`; see the [Windows TLS
 verification and two-device acceptance card](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-Windows-mTLS.md).
 Use `-OutputName dist-v0.4.0-dev-authlab` for the separate development build.
 
+The isolated authenticated lifecycle now bounds a login by the earliest
+verified certificate-chain expiration and a 15-minute hard maximum. Pairing
+and session deadlines are clamped to both login leases; heartbeat/rebind,
+stale disconnect, and clock rollback tests prevent reuse of old grants.
+The Windows loopback lab observes actual TLS peer closure and revokes its
+test login. See [the login lifecycle record](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-login-lifecycle.md).
+Use `-OutputName dist-v0.4.0-dev-lease` for the separate preview; this does
+not enable production network authentication or remote input.
+
 ## Roadmap
 
 1. Two physical Windows devices on a trusted network, with explicit consent and immediate revocation.

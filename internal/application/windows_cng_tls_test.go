@@ -59,6 +59,7 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 	}
 	caKey := generate()
 	caT := template(1, "OrbiReach lab client CA")
+	caT.NotAfter = now.Add(5 * time.Minute)
 	caT.IsCA = true
 	caT.KeyUsage = x509.KeyUsageCertSign
 	ca := issue(caT, caT, &caKey.PublicKey, caKey)
@@ -223,9 +224,41 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 							t.Error("adapter exposed mutable identity", e)
 						}
 						if verified.Fingerprint() != "" {
-							if _, err = secure.Write([]byte{0x4f}); err != nil {
-								t.Error("ack", err)
+							// Exercise the actual connection boundary before and
+							// after the disposable native peer closes it.
+							liveRegistry, e := OpenIdentityRegistry(&faultIdentityStore{snapshot: domain.EmptyIdentitySnapshot()}, time.Now)
+							if e != nil {
+								t.Fatal(e)
 							}
+							liveService := newTrustGuardedService(secret, time.Now, liveRegistry)
+							d, e := liveRegistry.RecordVerifiedDeviceForAlgorithm(domain.P256PublicIdentityAlgorithm, verified.PublicKeyDER(), "native fixture")
+							if e != nil {
+								t.Fatal(e)
+							}
+							credentials, e := liveService.Register(secret, "native fixture", false)
+							if e != nil {
+								t.Fatal(e)
+							}
+							handle, e := liveService.bindVerifiedIdentity(credentials.Token, d.ID, verified.ValidUntil())
+							if e != nil {
+								t.Fatal(e)
+							}
+							if e = liveService.checkVerifiedConnection(credentials.Token, handle); e != nil {
+								t.Fatal("live lease", e)
+							}
+							if _, e = secure.Write([]byte{0x4f}); e != nil {
+								t.Fatal("ack", e)
+							}
+							var after [1]byte
+							n, closeErr := secure.Read(after[:])
+							if n != 0 || (!errors.Is(closeErr, io.EOF) && !errors.Is(closeErr, io.ErrUnexpectedEOF)) {
+								t.Fatal("native close not observed", n, closeErr)
+							}
+							liveService.disconnectVerifiedConnection(handle)
+							if _, e = liveService.Poll(credentials.Token); !errors.Is(e, ErrUnauthorized) {
+								t.Fatal("native disconnect left login active", e)
+							}
+							t.Logf("live CNG connection: TLS version=%#x -> observed close -> login revoked", state.Version)
 						}
 					}
 				}
@@ -246,6 +279,9 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		if mode == "valid" {
 			if err != nil || verified.Fingerprint() == "" || !strings.Contains(report, "PASS TLS Tls12") {
 				t.Fatal("mutual TLS failed", err, report, handshakeErr, acceptErr)
+			}
+			if !verified.ValidUntil().Equal(ca.NotAfter) {
+				t.Fatal("proof lifetime exceeded issuer", verified.ValidUntil(), ca.NotAfter)
 			}
 			if verified.Fingerprint() != req.Fingerprint {
 				t.Fatal("verified certificate does not match CNG CSR")
@@ -302,7 +338,7 @@ func TestWindowsCNGMutualTLSLoopback(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if e = s.bindVerifiedIdentity(login.Token, d.ID); e != nil {
+		if _, e = s.bindVerifiedIdentity(login.Token, d.ID, cert.ValidUntil()); e != nil {
 			t.Fatal(e)
 		}
 		return login

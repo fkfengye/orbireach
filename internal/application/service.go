@@ -41,6 +41,7 @@ type Poll struct {
 type record struct {
 	device     domain.Device
 	identityID string
+	lease      verifiedLoginLease
 	tokenHash  [32]byte
 	events     []Event
 }

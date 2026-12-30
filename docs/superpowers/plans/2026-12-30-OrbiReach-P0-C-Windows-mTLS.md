@@ -64,6 +64,8 @@
 
 记录每步的构建哈希、设备数量/独立 Windows 用户、是否通过及失败原因。两个同主机测试进程不能替代两个真实物理设备。目前只有一台连接的 Windows 主机且正式客户端认证接口未接入，真机验收仍阻塞。
 
+兼容性记录（每台设备独立填写）：构建/提交、Windows edition/build/UBR、.NET 版本、实际传输提供者、配置 TLS 下限与实测协商版本，以及连接是回环还是两个物理系统。当前实验采用 SslStream/Schannel 与 Go crypto/tls，显式配置 TLS 1.2，实际协商 TLS 1.2；不能据此声称 Windows 已验证 TLS 1.3。详见[登录生命周期验证](2026-12-30-OrbiReach-P0-C-login-lifecycle.md)。
+
 ## 4. 参考
 
 - [Microsoft .NET Framework SslStream AuthenticateAsClient](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=netframework-4.8)

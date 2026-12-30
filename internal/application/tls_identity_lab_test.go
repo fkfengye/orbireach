@@ -146,7 +146,7 @@ func TestStandardTLSProofAndTrustGateLab(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = s.bindVerifiedIdentity(login.Token, identity.ID); err != nil {
+		if _, err = s.bindVerifiedIdentity(login.Token, identity.ID, state.PeerCertificates[0].NotAfter); err != nil {
 			t.Fatal(err)
 		}
 		return login

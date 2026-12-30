@@ -13,10 +13,12 @@ import (
 type ClientIdentity struct {
 	fingerprint string
 	publicKey   []byte
+	validUntil  time.Time
 }
 
-func (i ClientIdentity) Fingerprint() string  { return i.fingerprint }
-func (i ClientIdentity) PublicKeyDER() []byte { return append([]byte(nil), i.publicKey...) }
+func (i ClientIdentity) Fingerprint() string   { return i.fingerprint }
+func (i ClientIdentity) ValidUntil() time.Time { return i.validUntil }
+func (i ClientIdentity) PublicKeyDER() []byte  { return append([]byte(nil), i.publicKey...) }
 
 // VerifyClientState must be called with the server-side state of a fresh
 // completed TLS handshake, never caller-supplied JSON or certificates alone.
@@ -62,5 +64,18 @@ func VerifyClientState(state tls.ConnectionState, roots *x509.CertPool, now time
 	if err != nil {
 		return deny()
 	}
-	return ClientIdentity{fingerprint: fp, publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...)}, nil
+	// Bound the public proof to the earliest expiration in all accepted
+	// certificate chains, rather than relying solely on the leaf lifetime.
+	until := leaf.NotAfter.UTC()
+	for _, chain := range chains {
+		for _, cert := range chain {
+			if cert.NotAfter.Before(until) {
+				until = cert.NotAfter.UTC()
+			}
+		}
+	}
+	if !now.Before(until) {
+		return deny()
+	}
+	return ClientIdentity{fingerprint: fp, publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until}, nil
 }

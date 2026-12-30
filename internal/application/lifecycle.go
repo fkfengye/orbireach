@@ -23,17 +23,28 @@ func (s *Service) close(sess domain.Session, reason string) {
 }
 func (s *Service) expire() {
 	n := s.now()
-	for id, d := range s.devices {
-		if n.Sub(d.device.LastSeen) > deviceTTL {
-			delete(s.tokens, d.tokenHash)
-			delete(s.devices, id)
-			for _, ss := range s.sessions {
-				if ss.State != domain.Closed && ss.Participant(id) {
-					s.close(ss, "device offline")
-				}
-			}
+	// Secure composition latches backwards wall-clock movement. The
+	// legacy preview keeps its existing behavior and is not a fallback.
+	if s.trust != nil {
+		wall := n.UTC()
+		if wall.IsZero() || (!s.trust.lastWall.IsZero() && wall.Before(s.trust.lastWall)) {
+			s.trust.clockUnsafe = true
+		}
+		if wall.After(s.trust.lastWall) {
+			s.trust.lastWall = wall
 		}
 	}
+	for id, d := range s.devices {
+		switch {
+		case s.trust != nil && s.trust.clockUnsafe:
+			s.removeDevice(id, "authentication clock unsafe")
+		case d.identityID != "" && !d.lease.valid(n):
+			s.removeDevice(id, "authentication expired")
+		case n.Sub(d.device.LastSeen) > deviceTTL:
+			s.removeDevice(id, "device offline")
+		}
+	}
+
 	s.prunePairProposals()
 	for id, ss := range s.sessions {
 		if s.trust != nil && ss.State != domain.Closed && !s.canView(s.devices[ss.Viewer], s.devices[ss.Host]) {
@@ -49,6 +60,23 @@ func (s *Service) expire() {
 		}
 	}
 }
+
+// Called only while holding the service lock. Removed logins lose their
+// tokens and all pending approvals; peers retain a terminal session snapshot.
+func (s *Service) removeDevice(id, reason string) {
+	d := s.devices[id]
+	if d == nil {
+		return
+	}
+	delete(s.tokens, d.tokenHash)
+	delete(s.devices, id)
+	for _, ss := range s.sessions {
+		if ss.State != domain.Closed && ss.Participant(id) {
+			s.close(ss, reason)
+		}
+	}
+}
+
 func (s *Service) Sweep() { s.mu.Lock(); defer s.mu.Unlock(); s.expire() }
 func (s *Service) busy(id string) bool {
 	for _, ss := range s.sessions {

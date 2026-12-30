@@ -7,6 +7,12 @@ import (
 	"universalremote/internal/domain"
 )
 
+// The old fixtures exercise pairing semantics with a finite synthetic lease.
+func bindLabIdentity(s *Service, token, identity string) error {
+	_, err := s.bindVerifiedIdentity(token, identity, s.now().Add(maxVerifiedLoginLifetime))
+	return err
+}
+
 func trustedTestService(t *testing.T) (*Service, *IdentityRegistry, *time.Time, Credentials, Credentials, Credentials) {
 	t.Helper()
 	now := time.Unix(1000, 0)
@@ -28,7 +34,7 @@ func trustedTestService(t *testing.T) (*Service, *IdentityRegistry, *time.Time, 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = s.bindVerifiedIdentity(clients[i].Token, identity.ID); err != nil {
+		if err = bindLabIdentity(s, clients[i].Token, identity.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,13 +100,13 @@ func TestTrustGateRejectsMissingBindingAndExpiredVote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.bindVerifiedIdentity(unverified.Token, "unknown"); !errors.Is(err, ErrUnauthorized) {
+	if err = bindLabIdentity(s, unverified.Token, "unknown"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if err = s.bindVerifiedIdentity(unverified.Token, s.devices[a.Device.ID].identityID); !errors.Is(err, ErrConflict) {
+	if err = bindLabIdentity(s, unverified.Token, s.devices[a.Device.ID].identityID); !errors.Is(err, ErrConflict) {
 		t.Fatal("duplicate identity", err)
 	}
-	if err = s.bindVerifiedIdentity(a.Token, s.devices[b.Device.ID].identityID); !errors.Is(err, ErrConflict) {
+	if err = bindLabIdentity(s, a.Token, s.devices[b.Device.ID].identityID); !errors.Is(err, ErrConflict) {
 		t.Fatal("identity rebound", err)
 	}
 	if _, err = s.beginPairing(unverified.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
@@ -181,10 +187,10 @@ func TestTrustGateRestartPreservesPairNotSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = next.bindVerifiedIdentity(a2.Token, aID); err != nil {
+	if err = bindLabIdentity(next, a2.Token, aID); err != nil {
 		t.Fatal(err)
 	}
-	if err = next.bindVerifiedIdentity(b2.Token, bID); err != nil {
+	if err = bindLabIdentity(next, b2.Token, bID); err != nil {
 		t.Fatal(err)
 	}
 	p, err := next.Poll(a2.Token)
@@ -231,7 +237,7 @@ func TestTrustGateOfflineRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.bindVerifiedIdentity(fresh.Token, bID); err != nil {
+	if err = bindLabIdentity(s, fresh.Token, bID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.Request(a.Token, fresh.Device.ID); !errors.Is(err, ErrUnauthorized) {

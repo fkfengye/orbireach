@@ -50,6 +50,10 @@ func (s *Service) beginPairing(token, peerID string) (pairingProposal, error) {
 		return pairingProposal{}, ErrConflict
 	}
 	p := pairingProposal{ID: id, A: actor.device.ID, B: peer.device.ID, AIdentity: actor.identityID, BIdentity: peer.identityID, Expires: s.now().Add(pairingTTL)}
+	p.Expires = s.limitVerifiedDeadline(p.Expires, actor, peer)
+	if !s.now().Before(p.Expires) {
+		return pairingProposal{}, ErrUnauthorized
+	}
 	s.trust.proposals[id] = p
 	return p, nil
 }

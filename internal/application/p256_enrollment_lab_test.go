@@ -52,7 +52,7 @@ func TestP256EnrollmentCSRAloneDoesNotAuthenticate(t *testing.T) {
 		if registry.HasIdentity(request.Fingerprint) {
 			t.Fatal("CSR parsing enrolled a device")
 		}
-		if e = s.bindVerifiedIdentity(login.Token, request.Fingerprint); !errors.Is(e, ErrUnauthorized) {
+		if e = bindLabIdentity(s, login.Token, request.Fingerprint); !errors.Is(e, ErrUnauthorized) {
 			t.Fatal("CSR used as login proof", e)
 		}
 		// Fixed test issuer policy: ignore all request claims, only its public key.
@@ -104,7 +104,7 @@ func TestP256EnrollmentCSRAloneDoesNotAuthenticate(t *testing.T) {
 		if e != nil || d.ID != request.Fingerprint {
 			t.Fatal("verified leaf not matching request", e)
 		}
-		if e = s.bindVerifiedIdentity(login.Token, d.ID); e != nil {
+		if _, e = s.bindVerifiedIdentity(login.Token, d.ID, proof.ValidUntil()); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -125,5 +125,31 @@ func TestP256EnrollmentCSRAloneDoesNotAuthenticate(t *testing.T) {
 	}
 	if _, err = s.Request(a.Token, b.Device.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("declined pair granted view", err)
+	}
+}
+
+func TestTLSIdentityProofUsesEarlierIssuerDeadline(t *testing.T) {
+	now := time.Now().UTC()
+	ca := makeLabCA(t, now, 90)
+	server := ca.issue(t, now, 91, true)
+	clientKey, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(92), Subject: pkix.Name{CommonName: "disposable client"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(2 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	der, e := x509.CreateCertificate(rand.Reader, tpl, ca.cert, &clientKey.PublicKey, ca.key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	state, e := labHandshake(now, ca, server, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: clientKey})
+	if e != nil {
+		t.Fatal(e)
+	}
+	proof, e := identitytls.VerifyClientState(state, ca.roots, now)
+	if e != nil || !proof.ValidUntil().Equal(ca.cert.NotAfter) {
+		t.Fatal("issuer deadline not enforced", proof.ValidUntil(), e)
+	}
+	if _, e = identitytls.VerifyClientState(state, ca.roots, ca.cert.NotAfter.Add(time.Second)); !errors.Is(e, ErrUnauthorized) {
+		t.Fatal("expired issuer admitted", e)
 	}
 }

@@ -25,6 +25,10 @@ func (s *Service) Request(token, target string) (domain.Session, error) {
 	if !s.canView(viewer, host) {
 		return domain.Session{}, ErrUnauthorized
 	}
+	ss.Expires = s.limitVerifiedDeadline(ss.Expires, viewer, host)
+	if !s.now().Before(ss.Expires) {
+		return domain.Session{}, ErrUnauthorized
+	}
 	if s.busy(target) || s.busy(viewer.device.ID) {
 		return domain.Session{}, ErrConflict
 	}
@@ -55,6 +59,11 @@ func (s *Service) Decide(token, id string, accept bool) (domain.Session, error) 
 		return s.sessions[id], nil
 	}
 	ss = next
+	ss.Expires = s.limitVerifiedDeadline(ss.Expires, s.devices[ss.Viewer], s.devices[ss.Host])
+	if !s.now().Before(ss.Expires) {
+		s.close(ss, "authentication expired")
+		return domain.Session{}, ErrUnauthorized
+	}
 	if !s.send(ss.Viewer, Event{Type: "accepted", Session: ss}) {
 		s.close(ss, "queue overflow")
 		return domain.Session{}, ErrLimit

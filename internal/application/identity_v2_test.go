@@ -106,10 +106,10 @@ func TestMigratedCatalogAloneDoesNotAuthenticateLoginOrAuthorizeView(t *testing.
 		t.Fatal("migrated metadata authenticated temporary login", err)
 	}
 	// Test-only verified identity handoff; the production adapter remains absent.
-	if err = s.bindVerifiedIdentity(a.Token, old.Identities[0].ID); err != nil {
+	if err = bindLabIdentity(s, a.Token, old.Identities[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.bindVerifiedIdentity(b.Token, old.Identities[1].ID); err != nil {
+	if err = bindLabIdentity(s, b.Token, old.Identities[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	ss, err := s.Request(a.Token, b.Device.ID)

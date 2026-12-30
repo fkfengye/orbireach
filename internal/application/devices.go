@@ -36,6 +36,9 @@ func (s *Service) Register(secret, name string, canShare bool) (Credentials, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
+	if s.trust != nil && s.trust.clockUnsafe {
+		return Credentials{}, ErrUnauthorized
+	}
 	if len(s.devices) >= maxDevices {
 		return Credentials{}, ErrLimit
 	}
@@ -57,7 +60,13 @@ func (s *Service) auth(token string) (*record, error) {
 	if d == nil {
 		return nil, ErrUnauthorized
 	}
-	d.device.LastSeen = s.now()
+	now := s.now()
+	if d.identityID != "" && !d.lease.valid(now) {
+		s.removeDevice(id, "authentication expired")
+		s.prunePairProposals()
+		return nil, ErrUnauthorized
+	}
+	d.device.LastSeen = now
 	return d, nil
 }
 func (s *Service) Poll(token string) (Poll, error) {
@@ -91,14 +100,7 @@ func (s *Service) Logout(token string) error {
 	if e != nil {
 		return e
 	}
-	id := d.device.ID
-	delete(s.tokens, d.tokenHash)
-	delete(s.devices, id)
+	s.removeDevice(d.device.ID, "logged out")
 	s.prunePairProposals()
-	for _, ss := range s.sessions {
-		if ss.State != domain.Closed && ss.Participant(id) {
-			s.close(ss, "logged out")
-		}
-	}
 	return nil
 }

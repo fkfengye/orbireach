@@ -8,8 +8,10 @@ import "time"
 // local approval before calling bindVerifiedIdentity or decidePairing. A device
 // ID or possession of a temporary group credential alone is not proof.
 type trustGate struct {
-	registry  *IdentityRegistry
-	proposals map[string]pairingProposal
+	registry    *IdentityRegistry
+	proposals   map[string]pairingProposal
+	lastWall    time.Time
+	clockUnsafe bool
 }
 
 func newTrustGuardedService(secret string, now func() time.Time, registry *IdentityRegistry) *Service {
@@ -19,32 +21,40 @@ func newTrustGuardedService(secret string, now func() time.Time, registry *Ident
 	return s
 }
 
-func (s *Service) bindVerifiedIdentity(token, identityID string) error {
+// Only the trusted transport may bind a fresh proof to a temporary login.
+// The opaque returned handle belongs to that connection, never to a client
+// request. Rebinding cannot renew a lease; a fresh proof needs a new login.
+func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUntil time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
 	d, err := s.auth(token)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if s.trust == nil || s.trust.registry == nil || !s.trust.registry.HasIdentity(identityID) {
-		return ErrUnauthorized
+	if s.trust == nil || s.trust.clockUnsafe || s.trust.registry == nil || !s.trust.registry.HasIdentity(identityID) {
+		return "", ErrUnauthorized
 	}
-	if d.identityID != "" && d.identityID != identityID {
-		return ErrConflict
+	if d.identityID != "" {
+		return "", ErrConflict
 	}
 	for _, peer := range s.devices {
 		if peer != d && peer.identityID == identityID {
-			return ErrConflict
+			return "", ErrConflict
 		}
 	}
+	lease, err := newVerifiedLoginLease(s.now(), certificateUntil)
+	if err != nil {
+		return "", err
+	}
 	d.identityID = identityID
-	return nil
+	d.lease = lease
+	return lease.handle, nil
 }
 
 func (s *Service) bound(d *record) bool {
 	return s.trust != nil && s.trust.registry != nil && d != nil &&
-		d.identityID != "" && s.trust.registry.HasIdentity(d.identityID)
+		!s.trust.clockUnsafe && d.identityID != "" && d.lease.valid(s.now()) && s.trust.registry.HasIdentity(d.identityID)
 }
 
 func (s *Service) canView(viewer, host *record) bool {
