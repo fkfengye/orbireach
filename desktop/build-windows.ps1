@@ -1,0 +1,76 @@
+param(
+ [ValidatePattern('^dist-v[0-9]\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|[1-9][0-9])-dev(?:-[a-z0-9]+)*$')][string]$OutputName,
+ [ValidatePattern('^dev(?:-[a-z0-9]+)*$')][string]$Feature='dev',
+ [switch]$MarkLatestDev
+)
+$ErrorActionPreference='Stop'
+$repo=(Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
+Set-Location -LiteralPath $repo
+$env:GOTELEMETRY='off'
+$env:GOCACHE=Join-Path $repo '.cache\go-build'
+$env:GOTMPDIR=Join-Path $repo '.cache\tmp'
+New-Item -ItemType Directory -Force -Path $env:GOCACHE,$env:GOTMPDIR | Out-Null
+$platform=Join-Path $repo 'artifacts\windows\x64'
+New-Item -ItemType Directory -Force -Path $platform | Out-Null
+$platform=(Resolve-Path -LiteralPath $platform).Path
+$expectedPlatform=Join-Path $repo 'artifacts\windows\x64'
+if($platform -ne $expectedPlatform){throw 'Unexpected resolved build root'}
+# Serialize daily number allocation through final publication. An exclusive
+# file handle is automatically released if a build process exits.
+$numberLock=[System.IO.File]::Open((Join-Path $platform '.build-number.lock'),[System.IO.FileMode]::OpenOrCreate,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None)
+try{
+ . (Join-Path $PSScriptRoot 'windows-build-number.ps1')
+ $today=Get-Date
+ if([string]::IsNullOrWhiteSpace($OutputName)){$OutputName=Get-NextWindowsBuildName -Platform $platform -Date $today -Feature $Feature}
+ else{$OutputName=Get-NextWindowsBuildName -Platform $platform -Date $today -Feature $Feature -ExplicitName $OutputName}
+ $env:ORBIREACH_BUILD_FULL_DATE=$today.ToString('yyyy-MM-dd')
+ $Version=$OutputName
+ $target=Join-Path $platform $OutputName
+ if(Test-Path -LiteralPath $target){throw "Build $OutputName already exists; existing outputs are not overwritten."}
+# Stage only expected runtime files in a fresh directory. Never copy a live
+# distribution or its runtime profiles, credentials, logs, or old receipts.
+$stage=Join-Path $platform ('.stage-'+[Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage | Out-Null
+$stage=(Resolve-Path -LiteralPath $stage).Path
+if((Split-Path -Parent $stage) -ne $platform){throw 'Unexpected staging path'}
+go build -o (Join-Path $stage 'remote-hub.exe') ./cmd/remote-hub
+if($LASTEXITCODE -ne 0){throw 'Go hub build failed'}
+go build -o (Join-Path $stage 'certificate-inspect.exe') ./cmd/certificate-inspect
+if($LASTEXITCODE -ne 0){throw 'Certificate inspector build failed'}
+go build -o (Join-Path $stage 'enrollment-lab.exe') ./cmd/enrollment-lab
+if($LASTEXITCODE -ne 0){throw 'Enrollment lab build failed'}
+$env:ORBIREACH_BUILD_STAGE=$stage
+$env:ORBIREACH_BUILD_VERSION=$Version
+@'
+import os,pathlib,zipfile,shutil
+p=pathlib.Path("desktop");out=pathlib.Path(os.environ["ORBIREACH_BUILD_STAGE"])
+with zipfile.ZipFile(p/"vendor/Microsoft.Web.WebView2.1.0.4402.50.nupkg") as z:
+ for n in ["lib/net462/Microsoft.Web.WebView2.Core.dll","lib/net462/Microsoft.Web.WebView2.WinForms.dll","runtimes/win-x64/native/WebView2Loader.dll"]:
+  (out/pathlib.Path(n).name).write_bytes(z.read(n))
+ for n in ["LICENSE.txt","NOTICE.txt"]:
+  (out/("WebView2-"+n)).write_bytes(z.read(n))
+(out/"media").mkdir()
+for n in ["index.html","media.css","media.js"]:shutil.copy2(p/"media"/n,out/"media"/n)
+'@ | python -
+if($LASTEXITCODE -ne 0){throw 'SDK extraction failed'}
+Copy-Item -LiteralPath 'desktop\assets\RemoteLink.exe.config' -Destination (Join-Path $stage 'RemoteLink.exe.config')
+$csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$files=Get-ChildItem -LiteralPath 'desktop\src' -Filter '*.cs' | ForEach-Object FullName
+& $csc /nologo /target:winexe /platform:x64 /optimize+ ('/out:'+(Join-Path $stage 'RemoteLink.exe')) /win32icon:desktop/assets/RemoteLink.ico /win32manifest:desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.Core.dll')) ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.WinForms.dll')) $files
+if($LASTEXITCODE -ne 0){throw 'Desktop build failed'}
+python (Join-Path $PSScriptRoot 'windows-runtime-manifest.py') create $stage $OutputName $env:ORBIREACH_BUILD_FULL_DATE
+if($LASTEXITCODE -ne 0){throw 'Build manifest verification failed'}
+# Both paths are direct children of the resolved intended platform folder;
+# never replace an existing directory (including running client versions).
+if((Split-Path -Parent $stage) -ne $platform -or (Split-Path -Parent $target) -ne $platform -or (Test-Path -LiteralPath $target)){throw 'Invalid final build destination'}
+Move-Item -LiteralPath $stage -Destination $target
+if(!(Test-Path -LiteralPath (Join-Path $target 'RemoteLink.exe')) -or !(Test-Path -LiteralPath (Join-Path $target 'build-manifest.json'))){throw 'Final output incomplete'}
+if($MarkLatestDev){
+ if($OutputName -notmatch '^dist-v[0-9]\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}-dev(?:-[a-z0-9]+)*$'){throw 'Only a date-versioned development build may become latest dev'}
+ $pointer=Join-Path $platform 'latest-dev.txt'
+ $pointerTmp=Join-Path $platform ('.latest-'+[Guid]::NewGuid().ToString('N'))
+ Set-Content -LiteralPath $pointerTmp -Value $Version -Encoding ascii
+ Move-Item -LiteralPath $pointerTmp -Destination $pointer -Force
+}
+Write-Output ("Built "+$target+"\RemoteLink.exe")
+}finally{$numberLock.Dispose()}

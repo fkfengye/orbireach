@@ -1,8 +1,18 @@
 @echo off
 cd /d "%~dp0"
-if not exist "desktop\dist-v0.3.2\RemoteLink.exe" (
- echo Native client has not been built.
- pause
- exit /b 1
+if exist "artifacts\windows\x64\latest-dev.txt" (
+ powershell -NoProfile -ExecutionPolicy Bypass -File "desktop\launch-dev.ps1"
+ if errorlevel 1 pause
+ exit /b
 )
-start "" "desktop\dist-v0.3.2\RemoteLink.exe"
+if exist "artifacts\windows\x64\archive\dist-v0.3.2\RemoteLink.exe" (
+ start "" "artifacts\windows\x64\archive\dist-v0.3.2\RemoteLink.exe"
+ exit /b 0
+)
+if exist "desktop\dist-v0.3.2\RemoteLink.exe" (
+ start "" "desktop\dist-v0.3.2\RemoteLink.exe"
+ exit /b 0
+)
+echo Legacy native client has not been built. Use the development launcher for the latest build.
+pause
+exit /b 1

@@ -3,6 +3,11 @@ import json, os, pathlib, secrets, socket, subprocess, time, urllib.error, urlli
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXE = ROOT / ("remote-hub.exe" if os.name == "nt" else "remote-hub")
+if os.name == "nt":
+    canonical = ROOT / "artifacts" / "windows" / "x64" / "hub" / "remote-hub.exe"
+    archive = ROOT / "artifacts" / "windows" / "x64" / "archive" / "legacy-hub" / "remote-hub.exe"
+    if canonical.is_file(): EXE = canonical
+    elif archive.is_file(): EXE = archive
 # Optional explicit build under test; the default legacy launcher remains unchanged.
 if os.environ.get("ORBIREACH_HUB_EXE"):
     EXE = pathlib.Path(os.environ["ORBIREACH_HUB_EXE"]).resolve()

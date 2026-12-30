@@ -15,16 +15,18 @@ An open-source initiative for cross-platform, consent-based remote access and de
 
 ## Build on Windows x64
 
-Requirements: Go 1.23+, Python 3, .NET Framework 4.8 and WebView2 Runtime.
+Requirements: Go 1.23+, Python 3.9+, .NET Framework 4.8 and WebView2 Runtime.
 Restore the pinned WebView2 SDK according to [desktop/vendor/README.md](desktop/vendor/README.md).
 
 ```powershell
 go test ./...
 go vet ./...
-powershell -ExecutionPolicy Bypass -File .\desktop\build-v0.3.2.ps1
+powershell -ExecutionPolicy Bypass -File .\desktop\build-v0.4.0-dev.ps1 -Feature dev-enrolllab2
 ```
 
-Run `desktop/dist-v0.3.2/RemoteLink.exe` or double-click `打开桌面客户端.cmd`. Keep all files in the distribution directory together.
+Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe` or double-click `打开开发客户端.cmd` (latest successful new build). The root desktop launcher also prefers this new build, falling back to the archived historical v0.3.2 only when no new pointer exists. Keep the complete distribution directory together. Historical `desktop/dist-*` builds are preserved under `artifacts/windows/x64/archive/dist-*`, with legacy source paths supported when not yet archived. See [build output and versioning](docs/superpowers/plans/2026-12-30-OrbiReach-build-layout-and-versioning.md).
+For an explicit local portable development ZIP (not a published release), run `powershell -NoProfile -File .\desktop\package-windows.ps1`. The ZIP and its SHA-256 sidecar go under `releases/windows/x64/`.
+
 See [desktop documentation](desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.
 
 ## Architecture
@@ -39,6 +41,9 @@ See [desktop documentation](desktop/README.md) for the consent-based test workfl
 | `desktop/media` | Isolated media adapter |
 | `desktop/assets` | App resources and DPI configuration |
 | `web` | Earlier developer prototype |
+| `artifacts/windows/x64` | Generated dated Windows runnable development folders (ignored) |
+| `releases/windows` | Reserved for reviewed release ZIPs/installers, not build staging |
+| `.cache` | Local build and test cache (ignored) |
 | `tests`, `desktop/tests` | Tests |
 
 ## v0.4.0-dev refactoring milestone (feature branch)
@@ -65,9 +70,11 @@ Go validates its public signature/identity without treating it as login.
 The isolated pairing flow now uses a unique expiring proposal with separate
 confirmations and a native confirmation component. See [enrollment and
 consent record](docs/superpowers/plans/2026-12-29-OrbiReach-P0-C-enrollment-consent.md).
+For historical milestone commands below, old `dist-v0.4.0-dev-xxx` arguments are now accepted as feature hints and converted to today's next dated version; they no longer create output under `desktop`.
+
 Build the separate development preview with
 `desktop/build-v0.4.0-dev.ps1` and run
-`desktop/dist-v0.4.0-dev/RemoteLink.exe`. The v0.3.2 launcher is unchanged. Use
+the dated output emitted by the build script under `artifacts/windows/x64/`. Historical builds remain intact in `artifacts/windows/x64/archive/`. Use
 `-OutputName dist-v0.4.0-dev-v2` to create a separate V2 preview without
 overwriting an existing running development client. Use `-OutputName
 dist-v0.4.0-dev-consent` for the subsequent local enrollment/consent preview.

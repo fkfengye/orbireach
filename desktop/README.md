@@ -1,7 +1,11 @@
 # RemoteLink Windows 独立桌面客户端 v0.2
 
+## 当前构建规则
+
+详见[构建目录与日期版本规则](../docs/superpowers/plans/2026-12-30-OrbiReach-build-layout-and-versioning.md)。
+
 ## 启动
-双击 dist/RemoteLink.exe。也可在原工程根目录双击「打开桌面客户端.cmd」。
+新版在根目录 `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe`。双击根目录「打开开发客户端.cmd」打开最新成功构建。旧 `desktop/dist-*` 按原名完整归档到 `artifacts/windows/x64/archive/`。
 保留 dist 整个目录（本机服务、WebView2 SDK 与媒体适配资源必须同目录）。
 不需要打开 Chrome/Edge 浏览器，不需要复制 localhost 地址。客户端打开后为当前窗口创建临时本机组并生成设备识别码。
 

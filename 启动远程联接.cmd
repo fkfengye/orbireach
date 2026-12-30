@@ -2,12 +2,15 @@
 setlocal
 cd /d "%~dp0"
 title Remote Hub - Local demo
-if not exist "remote-hub.exe" (
+set "HUB=artifacts\windows\x64\hub\remote-hub.exe"
+if not exist "%HUB%" set "HUB=artifacts\windows\x64\archive\legacy-hub\remote-hub.exe"
+if not exist "%HUB%" set "HUB=remote-hub.exe"
+if not exist "%HUB%" (
   echo remote-hub.exe not found.
   pause
   exit /b 1
 )
-"remote-hub.exe" -desktop
+"%HUB%" -desktop
 set "RESULT=%ERRORLEVEL%"
 if not "%RESULT%"=="0" (
   echo.

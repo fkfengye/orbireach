@@ -1,4 +1,14 @@
 # Build output and locally restored dependencies
+/artifacts/*
+!/artifacts/README.md
+!/artifacts/windows/
+/artifacts/windows/*
+!/artifacts/windows/README.md
+/releases/*
+!/releases/README.md
+!/releases/windows/
+/releases/windows/*
+!/releases/windows/README.md
 .cache/
 .runtime/
 **/.runtime/
