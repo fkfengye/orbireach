@@ -23,15 +23,20 @@ const maxStatusIdle = 5 * time.Second
 // TLS state is converted to a single proof only after successful handshake and
 // client readiness. Cancellation closes the underlying socket, even mid-read.
 func ServeLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration) error {
-	return serveLoopbackStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS12)
+	return serveScopedStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS12, allowLoopback)
 }
 
 // Provisioned service deliberately accepts TLS 1.3 only.
 func ServeProvisionedLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration) error {
-	return serveLoopbackStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS13)
+	return serveScopedStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS13, allowLoopback)
 }
 
-func serveLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration, minVersion uint16) error {
+// ServeProvisionedLANStatus accepts only the preconfigured private interface
+// and source range, then performs exactly the existing authenticated protocol.
+func ServeProvisionedLANStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration, scope LANScope) error {
+	return serveScopedStatus(ctx, raw, server, roots, binder, idle, tls.VersionTLS13, func(c net.Conn) bool { return scope.Allows(c.LocalAddr(), c.RemoteAddr()) })
+}
+func serveScopedStatus(ctx context.Context, raw net.Conn, server tls.Certificate, roots *x509.CertPool, binder ports.StatusConnectionBinder, idle time.Duration, minVersion uint16, allow func(net.Conn) bool) error {
 	if raw == nil {
 		return domain.ErrInvalid
 	}
@@ -39,11 +44,8 @@ func serveLoopbackStatus(ctx context.Context, raw net.Conn, server tls.Certifica
 	if ctx == nil || roots == nil || binder == nil || len(server.Certificate) == 0 || server.PrivateKey == nil || idle <= 0 || idle > maxStatusIdle {
 		return domain.ErrInvalid
 	}
-	for _, addr := range []net.Addr{raw.LocalAddr(), raw.RemoteAddr()} {
-		tcp, ok := addr.(*net.TCPAddr)
-		if !ok || tcp == nil || !tcp.IP.IsLoopback() {
-			return domain.ErrUnauthorized
-		}
+	if allow == nil || !allow(raw) {
+		return domain.ErrUnauthorized
 	}
 	if err := ctx.Err(); err != nil {
 		return err

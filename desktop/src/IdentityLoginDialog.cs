@@ -39,7 +39,7 @@ namespace RemoteLink {
    Text="安全登录 · OrbiReach";ClientSize=new Size(610,572);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;BackColor=Design.Surface;Font=Design.Font(10);
    At(new IconTile("shield",Design.AccentSoft,Design.Accent),24,18,46,46);
    At(Caption("安全身份登录",17,true,Design.Ink),84,17,502,30);
-   At(Caption("持久身份服务 · TLS 1.3 · 本机环回（暂不支持 LAN）",10,false,Design.Muted),84,48,502,24);
+   At(Caption("持久身份服务 · TLS 1.3 · 本机 / 私有局域网",10,false,Design.Muted),84,48,502,24);
    At(Caption("服务 IP 地址",9.5f,true,Design.Ink),24,86,360,24);At(Caption("端口",9.5f,true,Design.Ink),449,86,130,24);
    Field(route,"identityLoginRoute");At(route,24,112,410,30);Field(port,"identityLoginPort");At(port,449,112,137,30);
    At(Caption("证书服务名称（必须与 SAN 匹配）",9.5f,true,Design.Ink),24,148,562,24);
@@ -72,7 +72,8 @@ namespace RemoteLink {
   static void Display(TextBox b,string value){b.Text=value==null?"":value.Substring(0,32)+Environment.NewLine+value.Substring(32);}
   static void Style(SoftButton b,string text,string icon,bool primary,string name){b.Name=name;b.Text=text;b.IconName=icon;b.Primary=primary;b.FillColor=primary?Design.Accent:Design.Surface;b.TextColor=primary?Color.White:Design.Ink;b.BorderVisible=!primary;}
   byte[] SelectDer(string title){using(var f=new OpenFileDialog(){Title=title,Filter="DER (*.cer;*.der)|*.cer;*.der",CheckFileExists=true,RestoreDirectory=true,Multiselect=false})return f.ShowDialog(this)==DialogResult.OK?LocalCertificateInspector.ReadSelectedFile(f.FileName,"certificate"):null;}
-  TrustedServiceProfile Profile(){IPAddress ip;int p;if(!IPAddress.TryParse(route.Text.Trim(),out ip)||!IPAddress.IsLoopback(ip)||!Int32.TryParse(port.Text.Trim(),out p))throw new ArgumentException();return new TrustedServiceProfile(route.Text.Trim(),p,name.Text.Trim(),root);}
+  static bool PrivateIPv4(IPAddress ip){var a=ip.GetAddressBytes();return a.Length==4&&(a[0]==10||a[0]==172&&a[1]>=16&&a[1]<=31||a[0]==192&&a[1]==168);}
+  TrustedServiceProfile Profile(){IPAddress ip;int p;if(!IPAddress.TryParse(route.Text.Trim(),out ip)||(!IPAddress.IsLoopback(ip)&&!PrivateIPv4(ip))||!Int32.TryParse(port.Text.Trim(),out p))throw new ArgumentException();return new TrustedServiceProfile(route.Text.Trim(),p,name.Text.Trim(),root);}
   bool Valid(){try{Profile();return certificate!=null&&inspected!=null&&DateTimeOffset.UtcNow>=inspected.Start&&DateTimeOffset.UtcNow<inspected.End;}catch{return false;}}
   void RefreshStart(){start.Enabled=!Busy&&consent.Checked&&Valid();}
   void Reset(){if(Busy)return;consent.Checked=false;consent.Enabled=Valid();result.Text="等待配置与明确同意";result.ForeColor=Design.Muted;detail.Text="只认证身份、设备目录和配对，不授予屏幕或控制权限。";RefreshStart();}

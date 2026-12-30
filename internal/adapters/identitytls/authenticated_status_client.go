@@ -38,7 +38,7 @@ type AuthenticatedStatusReceipt struct {
 // is deliberately no TLS 1.2 downgrade or insecure verification override.
 // The signer is opened lazily by the TLS certificate-selection callback.
 func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner) (receipt AuthenticatedStatusReceipt, err error) {
-	return runLoopbackStatus(ctx, p, certificateDER, open, nil, nil, nil)
+	return runScopedStatus(ctx, p, certificateDER, open, nil, nil, nil, false)
 }
 
 // MaintainLoopbackStatus keeps a single verified connection alive until the
@@ -48,7 +48,7 @@ func MaintainLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certific
 	if observe == nil {
 		return domain.ErrInvalid
 	}
-	_, err := runLoopbackStatus(ctx, p, certificateDER, open, observe, nil, nil)
+	_, err := runScopedStatus(ctx, p, certificateDER, open, observe, nil, nil, false)
 	return err
 }
 
@@ -58,12 +58,23 @@ func MaintainLoopbackDirectory(ctx context.Context, p ServiceTrustProfile, certi
 	if next == nil || observe == nil {
 		return domain.ErrInvalid
 	}
-	_, err := runLoopbackStatus(ctx, p, certificateDER, open, nil, next, observe)
+	_, err := runScopedStatus(ctx, p, certificateDER, open, nil, next, observe, false)
 	return err
 }
-func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error, next func() ports.DirectoryCommand, directory func(AuthenticatedStatusReceipt, ports.DirectoryResponse) error) (receipt AuthenticatedStatusReceipt, err error) {
+
+// MaintainPrivateDirectory explicitly allows a configured RFC1918 IPv4 route
+// (or loopback) with the same strict root, name and TLS 1.3 requirements.
+// No public DNS resolution, discovery, proxy or legacy fallback.
+func MaintainPrivateDirectory(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, next func() ports.DirectoryCommand, observe func(AuthenticatedStatusReceipt, ports.DirectoryResponse) error) error {
+	if next == nil || observe == nil {
+		return domain.ErrInvalid
+	}
+	_, e := runScopedStatus(ctx, p, certificateDER, open, nil, next, observe, true)
+	return e
+}
+func runScopedStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error, next func() ports.DirectoryCommand, directory func(AuthenticatedStatusReceipt, ports.DirectoryResponse) error, allowPrivate bool) (receipt AuthenticatedStatusReceipt, err error) {
 	addr, e := netip.ParseAddr(p.Route)
-	if ctx == nil || open == nil || e != nil || !addr.IsLoopback() || addr.Zone() != "" || p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
+	if ctx == nil || open == nil || e != nil || (!addr.IsLoopback() && !(allowPrivate && addr.Is4() && addr.IsPrivate())) || addr.Zone() != "" || p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
 		return receipt, domain.ErrInvalid
 	}
 	now := time.Now()

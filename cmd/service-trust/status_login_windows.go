@@ -83,7 +83,11 @@ func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 			return json.NewEncoder(out).Encode(receipt)
 		})
 	}
-	return identitytls.MaintainLoopbackDirectory(ctx, request.ServiceTrustProfile, request.Certificate, open,
+	maintain := identitytls.MaintainPrivateDirectory
+	if test {
+		maintain = identitytls.MaintainLoopbackDirectory
+	}
+	return maintain(ctx, request.ServiceTrustProfile, request.Certificate, open,
 		func() ports.DirectoryCommand {
 			select {
 			case cmd := <-commands:

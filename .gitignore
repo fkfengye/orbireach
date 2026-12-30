@@ -48,3 +48,11 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+
+# Android local build state
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/app/build/
+mobile/android/build/
+*.jks
+*.keystore
