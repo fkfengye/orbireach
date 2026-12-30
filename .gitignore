@@ -21,6 +21,8 @@ desktop/vendor/*
 .identity-*.tmp
 # Credentials and local settings
 *.csr
+*.cer
+*.der
 *.pfx
 *.key
 *.pem

@@ -19,22 +19,22 @@ namespace RemoteLink {
   public string RequestDigest{get;private set;}
   public string IdentityFingerprint{get;private set;}
   public bool Approved{get;private set;}
-  public EnrollmentApprovalDialog(string proposal,string digest,string fingerprint,DateTimeOffset expires,Func<DateTimeOffset> clock=null){
+  public EnrollmentApprovalDialog(string proposal,string digest,string fingerprint,DateTimeOffset expires,Func<DateTimeOffset> clock=null,bool lab=false){
    if(!CertificateInspection.Hex(proposal,32)||!CertificateInspection.Hex(digest,64)||!CertificateInspection.Hex(fingerprint,64))throw new ArgumentException("Invalid enrollment proposal");
    ProposalId=proposal;RequestDigest=digest;IdentityFingerprint=fingerprint;this.expires=expires;this.clock=clock??(()=>DateTimeOffset.UtcNow);
    SuspendLayout();AutoScaleDimensions=new SizeF(96F,96F);AutoScaleMode=AutoScaleMode.Dpi;
    Text="签发审批 · OrbiReach";ClientSize=new Size(530,444);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;BackColor=Design.Surface;Font=Design.Font(10);
    At(new IconTile("shield",Design.AccentSoft,Design.Accent),24,20,46,46);
-   At(Caption("确认设备证书签发",17,true,Design.Ink),84,20,420,32);
+   At(Caption(lab?"确认实验证书签发":"确认设备证书签发",17,true,Design.Ink),84,20,420,32);
    countdown.TextAlign=ContentAlignment.MiddleLeft;countdown.Font=Design.Font(10,true);countdown.Name="enrollmentCountdown";At(countdown,84,54,420,26);
    At(Caption("设备公钥指纹（与申请者完整核对）",9.5f,true,Design.Muted),24,96,482,24);
    At(Fingerprint(fingerprint,"enrollmentIdentityFingerprint"),24,122,482,60);
    At(Caption("证书申请文件摘要（与本次申请核对）",9.5f,true,Design.Muted),24,190,482,24);
    At(Fingerprint(digest,"enrollmentRequestDigest"),24,216,482,60);
-   At(Caption("此决定仅允许签发限定客户端认证证书，不授予设备配对、观看或控制权限。实际签发结果由本地签发器确认。",9.5f,false,Design.Muted),24,283,482,65);
+   At(Caption(lab?"仅用于一次性临时 CA 本地签发实验，不安装信任根，不授予登录、配对、观看或控制权限。":"此决定仅允许签发限定客户端认证证书，不授予设备配对、观看或控制权限。实际签发结果由本地签发器确认。",9.5f,false,Design.Muted),24,283,482,65);
    confirmed.Name="enrollmentConfirmed";confirmed.Text="我已独立核对完整设备指纹和申请摘要";confirmed.Checked=false;confirmed.Font=Design.Font(10,true);confirmed.ForeColor=Design.Ink;At(confirmed,24,350,482,28);
    reject.Name="enrollmentReject";reject.Text="拒绝 / 取消";reject.DialogResult=DialogResult.Cancel;At(reject,24,395,145,38);CancelButton=reject;
-   approve.Name="enrollmentApprove";approve.Text="批准签发";approve.Primary=true;approve.FillColor=Design.Accent;approve.TextColor=Color.White;approve.BorderVisible=false;At(approve,358,395,148,38);
+   approve.Name="enrollmentApprove";approve.Text=lab?"批准实验签发":"批准签发";approve.Primary=true;approve.FillColor=Design.Accent;approve.TextColor=Color.White;approve.BorderVisible=false;At(approve,358,395,148,38);
    confirmed.CheckedChanged+=(s,e)=>UpdateState();timer.Tick+=(s,e)=>UpdateState();
    approve.Click+=(s,e)=>{if(!confirmed.Checked||!Current())return;Approved=true;DialogResult=DialogResult.OK;Close();};
    reject.Click+=(s,e)=>{Approved=false;DialogResult=DialogResult.Cancel;Close();};

@@ -104,7 +104,7 @@ inspects selected public DER CSR and certificate files using the bundled
 `certificate-inspect.exe` helper. It displays both complete fingerprints,
 local public-key matching and certificate validity, without trusting, issuing
 or installing any certificate. The separate enrollment approval view is
-tested but not connected to a real issuer. See [native Certificate Center](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-certificate-center.md).
+tested separately in that milestone; the local lab below now connects it to an ephemeral issuer. See [native Certificate Center](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-certificate-center.md).
 Use `-OutputName dist-v0.4.0-dev-certcenter` and keep the entire directory.
 
 The native viewer/sharing windows now enforce a local fail-closed session
@@ -115,6 +115,15 @@ The synthetic WebRTC self-test covers controlled loss at both boundaries.
 See [session safety and silent-loss verification](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-session-watchdog.md).
 Use `-OutputName dist-v0.4.0-dev-watchdog2`; run `desktop/test-session-safety.ps1`.
 Physical-device capture and outages remain unverified.
+
+The Certificate Center now offers an explicit local **enrollment lab**:
+a checked CSR starts a one-shot subprocess, a native dialog binds the
+approval to both public digests, and an ephemeral CA issues an actual
+short-lived certificate only after the approval and ledger validation.
+Saving its public DER is a separate action. No production trust root,
+private-key file, network endpoint or login permission is created.
+See [native local enrollment lab](docs/superpowers/plans/2026-12-30-OrbiReach-P0-C-native-enrollment-lab.md).
+Use `-OutputName dist-v0.4.0-dev-enrolllab2` for the separate preview.
 
 ## Roadmap
 

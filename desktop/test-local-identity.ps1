@@ -41,8 +41,10 @@ go test -count=1 -v ./cmd/certificate-inspect -run '^TestWindowsInspectionPublic
 if($LASTEXITCODE -ne 0){throw 'public DER fixtures failed'}
 go build -o (Join-Path $out 'certificate-inspect.exe') ./cmd/certificate-inspect
 if($LASTEXITCODE -ne 0){throw 'public DER parser build failed'}
+go build -o (Join-Path $out 'enrollment-lab.exe') ./cmd/enrollment-lab
+if($LASTEXITCODE -ne 0){throw 'local enrollment lab build failed'}
 $certUi=Join-Path $out 'CertificateCenterProbe.exe'
-$files=@('desktop/tests/CertificateCenterProbe.cs','desktop/src/CertificateInspector.cs','desktop/src/CertificateCenterDialog.cs','desktop/src/EnrollmentApprovalDialog.cs','desktop/src/LocalIdentity.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('desktop/tests/CertificateCenterProbe.cs','desktop/src/CertificateInspector.cs','desktop/src/LocalEnrollmentLabSession.cs','desktop/src/CertificateCenterDialog.cs','desktop/src/EnrollmentApprovalDialog.cs','desktop/src/LocalIdentity.cs','desktop/src/VisualKit.cs','desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$certUi) /win32manifest:desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll $files
 if($LASTEXITCODE -ne 0){throw 'certificate UI probe compile failed'}
 Copy-Item -LiteralPath 'desktop/assets/RemoteLink.exe.config' -Destination ($certUi+'.config')

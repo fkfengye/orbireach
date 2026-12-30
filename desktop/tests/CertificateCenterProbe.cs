@@ -16,7 +16,7 @@ internal static class CertificateCenterProbe {
  static void Check(bool ok,string caption){if(!ok)throw new Exception(caption);report.Add("PASS "+caption);}
  static T Get<T>(Form f,string name) where T:Control{return (T)f.Controls.Find(name,true).Single();}
  static void Show(Form f){f.ShowInTaskbar=false;f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-1900,-1900);f.Opacity=0;f.Show();Application.DoEvents();}
- static void Wait(Func<bool> condition){for(int i=0;i<100;i++){Application.DoEvents();if(condition())return;Thread.Sleep(50);}throw new Exception("inspection UI timeout");}
+ static void Wait(Func<bool> condition){for(int i=0;i<200;i++){Application.DoEvents();if(condition())return;Thread.Sleep(50);}throw new Exception("inspection UI timeout");}
  static void Click(Form f,string name){Get<Button>(f,name).PerformClick();Wait(()=>Get<Button>(f,"certificateOpenCsr").Enabled);}
  static string Unspl(TextBox box){return box.Text.Replace(Environment.NewLine,"");}
  static void Capture(Form f,string path){using(var bmp=new Bitmap(f.Width,f.Height)){bmp.SetResolution(f.DeviceDpi,f.DeviceDpi);f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(path);}}
@@ -64,6 +64,50 @@ internal static class CertificateCenterProbe {
    }
    using(var f=new CertificateCenterDialog(store,new LocalCertificateInspector(Path.Combine(dir,"missing-inspector.exe")),mode=>File.ReadAllBytes(csr))){
     Show(f);Click(f,"certificateOpenCsr");Check(Get<Label>(f,"certificateHeading").Text.Contains("核验失败")&&!Get<Button>(f,"certificateCopyDocument").Enabled,"missing helper fails closed");f.Close();
+   }
+
+   // Real one-shot subprocess, native modal, actual disposable CNG CSR and
+   // result validation. The test alone supplies a synthetic operator click.
+   selected=csr;store.Fail=false;store.Value=fixture;byte[] exported=null;int saves=0;
+   string csrDigest=CertificateInspection.Digest(File.ReadAllBytes(csr));
+   using(var f=new CertificateCenterDialog(store,service,choose,null,bytes=>{saves++;exported=(byte[])bytes.Clone();return true;})){
+    Show(f);Click(f,"certificateOpenCsr");
+    Check(Get<Button>(f,"certificateLabIssue").Enabled&&!Get<Button>(f,"certificateLabSave").Enabled,"actual CSR enables lab approval, never automatic export");
+    bool modalSeen=false,exact=false,defaultDenied=false;
+    using(var t=new System.Windows.Forms.Timer(){Interval=100}){
+     t.Tick+=(sender,eventArgs)=>{
+      var a=Application.OpenForms.OfType<EnrollmentApprovalDialog>().FirstOrDefault();if(a==null)return;
+      t.Stop();modalSeen=true;
+      exact=a.IdentityFingerprint==fixture.Fingerprint&&a.RequestDigest==csrDigest&&a.ProposalId.Length==32;
+      defaultDenied=!Get<Button>(a,"enrollmentApprove").Enabled&&!Get<CheckBox>(a,"enrollmentConfirmed").Checked;
+      Capture(a,Path.Combine(dir,"actual-lab-approval.png"));
+      if(exact&&defaultDenied){Get<CheckBox>(a,"enrollmentConfirmed").Checked=true;Get<Button>(a,"enrollmentApprove").PerformClick();}
+      else Get<Button>(a,"enrollmentReject").PerformClick();
+     };
+     t.Start();Get<Button>(f,"certificateLabIssue").PerformClick();Wait(()=>!f.LabBusy);t.Stop();
+    }
+    Check(modalSeen&&exact&&defaultDenied,"actual lab proposal opened native dialog with exact original CSR digests and unchecked approval");
+    Check(Get<Label>(f,"certificateHeading").Text.Contains("实验签发成功")&&Get<Button>(f,"certificateLabSave").Enabled&&saves==0,"explicit approval receives verified certificate without automatic save/login");
+    Capture(f,Path.Combine(dir,"actual-lab-result.png"));
+    Get<Button>(f,"certificateLabSave").PerformClick();
+    var inspected=service.Inspect("certificate",exported);
+    Check(saves==1&&inspected.identityFingerprint==fixture.Fingerprint&&inspected.documentFingerprint==Unspl(Get<TextBox>(f,"certificateDocumentFingerprint")),"separate save action returns exact approved public certificate");
+    Check(inspected.End-DateTimeOffset.UtcNow<TimeSpan.FromMinutes(11)&&Get<Label>(f,"certificateScope").Text.Contains("不可用于正式登录"),"ephemeral short-lived lab certificate explicitly not production login");
+    Click(f,"certificateOpenCsr");bool rejected=false;
+    using(var t=new System.Windows.Forms.Timer(){Interval=100}){
+     t.Tick+=(sender,eventArgs)=>{var a=Application.OpenForms.OfType<EnrollmentApprovalDialog>().FirstOrDefault();if(a!=null){t.Stop();rejected=true;Get<Button>(a,"enrollmentReject").PerformClick();}};
+     t.Start();Get<Button>(f,"certificateLabIssue").PerformClick();Wait(()=>!f.LabBusy);t.Stop();
+    }
+    Check(rejected&&!Get<Button>(f,"certificateLabSave").Enabled&&saves==1&&Get<Label>(f,"certificateHeading").Text.Contains("未签发"),"actual rejected lab proposal does not release or save certificate");
+    bool closedApproval=false;
+    using(var t=new System.Windows.Forms.Timer(){Interval=100}){
+     t.Tick+=(sender,eventArgs)=>{var a=Application.OpenForms.OfType<EnrollmentApprovalDialog>().FirstOrDefault();if(a!=null){t.Stop();closedApproval=true;a.Close();}};
+     t.Start();Get<Button>(f,"certificateLabIssue").PerformClick();Wait(()=>!f.LabBusy);t.Stop();
+    }
+    Check(closedApproval&&!Get<Button>(f,"certificateLabSave").Enabled&&saves==1,"closing actual approval window never issues certificate");
+
+    Check(store.Creates==0&&f.Controls.Cast<Control>().All(c=>c.Left>=0&&c.Top>=0&&c.Right<=f.ClientSize.Width&&c.Bottom<=f.ClientSize.Height),"lab controls fit without creating any real identity");
+    f.Close();
    }
    string fp=fixture.Fingerprint,digest=CertificateInspection.Digest(File.ReadAllBytes(csr)),proposal=new string('1',32);now=DateTimeOffset.UtcNow;
    using(var f=new EnrollmentApprovalDialog(proposal,digest,fp,now.AddSeconds(90),()=>now)){
