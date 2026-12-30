@@ -38,6 +38,16 @@ class UiProbeV3 {
     }
     Check(statusOpened,"actual native sidebar opens consent-gated status diagnostic without starting it");
 
+    bool secureLoginOpened=false;
+    using(var loginTimer=new System.Windows.Forms.Timer(){Interval=100}){
+     loginTimer.Tick+=(sender,eventArgs)=>{
+      var login=Application.OpenForms.Cast<Form>().FirstOrDefault(x=>Walk(x).Any(y=>y.Name=="identityLoginStart"));
+      if(login!=null){secureLoginOpened=Walk(login).OfType<Button>().Any(x=>x.Name=="identityLoginStart"&&!x.Enabled);loginTimer.Stop();login.Close();}
+     };
+     loginTimer.Start();Walk(f).OfType<Button>().Single(x=>x.Name=="navIdentityLogin").PerformClick();loginTimer.Stop();
+    }
+    Check(secureLoginOpened,"normal sidebar opens safe login without selecting or using local credentials");
+
     bool trustConfigOpened=false;
     using(var groupTimer=new System.Windows.Forms.Timer(){Interval=100}){
      groupTimer.Tick+=(sender,eventArgs)=>{
@@ -82,6 +92,11 @@ class UiProbeV3 {
     }
     Check(ended,"local decline closes the exact test request");
     await Task.Delay(1200);Check(type.GetField("active",flag).GetValue(f)==null,"closed invitation does not reappear on later polls");
+
+    await (Task)type.GetMethod("LeavePreviewForLogin",flag).Invoke(f,null);
+    Check(type.GetField("api",flag).GetValue(f)==null&&type.GetField("groupKey",flag).GetValue(f)==null&&list.Items.Count==0,"secure login transition releases preview without automatic fallback");
+    await Task.Delay(1000);
+    Check(type.GetField("api",flag).GetValue(f)==null&&list.Items.Count==0,"temporary group remains disconnected after explicit transition");
 
     Environment.ExitCode=0;
    }catch(Exception ex){report.Add("FAIL "+ex.ToString());Environment.ExitCode=1;}

@@ -19,7 +19,7 @@ namespace RemoteLink {
   readonly Timer safetyClock=new Timer(){Interval=200};
   MediaWindow media;
   readonly Timer poll=new Timer(){Interval=850};
-  bool ticking=false,ending=false,closing=false,started=false,layoutReady=false;
+  bool ticking=false,ending=false,closing=false,started=false,layoutReady=false,startupComplete=false;
   readonly DotChip online=new DotChip();
   readonly Label myName=new Label(),myId=new Label(), hubNote=new Label(),count=new Label(),sessionState=new Label(),sessionNote=new Label(),status=new Label(),incomingTitle=new Label();
   readonly TextBox target=new TextBox(),searchBox=new TextBox();
@@ -69,6 +69,7 @@ namespace RemoteLink {
    var navCertificate=Nav("证书中心","shield",false);At(rail,navCertificate,12,296,176,44);navCertificate.Click+=(s,e)=>{using(var f=new CertificateCenterDialog(new WindowsCngIdentityStore()))f.ShowDialog(this);};
    var navDiagnostic=Nav("认证自检","shield",false);navDiagnostic.Name="navStatusDiagnostic";At(rail,navDiagnostic,12,347,176,44);navDiagnostic.Click+=(s,e)=>{using(var f=new StatusDiagnosticDialog())f.ShowDialog(this);};
    var navHelp=Nav("使用说明","help",false);At(rail,navHelp,12,398,176,44);navHelp.Click+=(s,e)=>MessageBox.Show(this,"1. 点击「打开第二测试端」，或加入已配置的设备组。\n2. 从设备列表选择目标，或输入完整设备 ID。\n3. 目标端明确同意并使用系统选择器选择共享画面。\n4. 两端均可结束会话。\n\n当前仅支持授权观看；键鼠控制和公网穿透仍待实现。","使用说明");
+   var navLogin=Nav("安全登录","shield",false);navLogin.Name="navIdentityLogin";At(rail,navLogin,12,449,176,44);navLogin.Click+=(s,e)=>OpenIdentityLogin();
    var localCard=new RoundedCard(){Surface=Color.FromArgb(248,249,253),Outline=Border,Radius=12};At(rail,localCard,12,580,176,80);
    var shield=new IconTile("shield",Design.GreenSoft,Design.Green);At(localCard,shield,12,15,35,35);
    At(localCard,Caption("本地验证环境",9.5f,Ink,true),55,13,112,22);At(localCard,Caption("无默认公网监听",8.5f,Muted),55,35,112,20);
@@ -162,7 +163,7 @@ namespace RemoteLink {
     if(joinAddress!=null){api=new HubApi(joinAddress);groupKey=joinKey;await api.Register(groupKey,joinName??Environment.MachineName,true);}
     else{owned=new LocalHub();await owned.Start();api=new HubApi(owned.Address);groupKey=owned.Secret;await api.Register(groupKey,Environment.MachineName,true);}
     myName.Text=api.Identity.device.name+" · Windows";myId.Text=String.Join(" ",Enumerable.Range(0,4).Select(i=>api.Identity.device.id.Substring(i*8,8)));hubNote.Text=owned!=null?"本机临时服务":"已加入设备组";SetStatus("安全连接已就绪 · 本机只读验证模式");poll.Start();ReadyUi();await Tick();
-   }catch(Exception ex){if(owned!=null){owned.Dispose();owned=null;}SetStatus("启动失败："+ex.Message);MessageBox.Show(this,ex.Message,"远程联接",MessageBoxButtons.OK,MessageBoxIcon.Warning);groupButton.Enabled=true;}
+   }catch(Exception ex){if(owned!=null){owned.Dispose();owned=null;}SetStatus("启动失败："+ex.Message);MessageBox.Show(this,ex.Message,"远程联接",MessageBoxButtons.OK,MessageBoxIcon.Warning);groupButton.Enabled=true;}finally{startupComplete=true;}
   }
   void DrawDevices(Device[] list){known.Clear();foreach(var d in list??new Device[0])known[d.id]=d;RefreshDeviceList();count.Text=known.Count+" 台在线 · 同一设备组";}
   void RefreshDeviceList(){
@@ -252,6 +253,20 @@ namespace RemoteLink {
    var s=active;active=null;var w=media;media=null;var guard=safety;safety=null;if(s!=null)retiredSessions.Add(s.id);if(guard!=null)guard.Stop("local session ended");
    if(w!=null)w.EndFromOwner();SetSession("等待连接",note);SetStatus(note);
    try{if(notify&&s!=null&&api!=null&&api.Identity!=null)await api.End(s.id);}catch{SetStatus("本地会话已关闭；远端确认未收到。");}finally{ending=false;if(!closing)ReadyUi();}
+  }
+  void OpenIdentityLogin(){
+   if(!startupComplete||active!=null||ending||closing){SetStatus("请先等待启动或结束当前会话");return;}
+   using(var dialog=new IdentityLoginDialog(trustedService,new WindowsCngIdentityStore(),LeavePreviewForLogin))dialog.ShowDialog(this);
+   if(api==null)SetStatus("安全登录已断开，未自动加入临时组");
+  }
+  async Task LeavePreviewForLogin(){
+   if(active!=null||ending||closing||!startupComplete)throw new InvalidOperationException();
+   poll.Stop();var previous=api;api=null;groupKey=null;
+   var local=owned;owned=null;
+   known.Clear();devices.Items.Clear();deviceEmpty.Visible=false;target.Clear();listSignature="";count.Text="0 台设备";myId.Text="—";myName.Text="未连接";hubNote.Text="安全登录";
+   SetStatus("已退出临时组，安全登录状态见登录窗口");ReadyUi();groupButton.Enabled=true;
+   try{if(previous!=null)await previous.Logout();}
+   finally{if(previous!=null)previous.Dispose();if(local!=null)local.Dispose();}
   }
   async Task GroupDialog(){
    using(var f=new Form(){Text="设备组连接与授权",Size=new Size(560,450),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=Font,BackColor=Color.White}){

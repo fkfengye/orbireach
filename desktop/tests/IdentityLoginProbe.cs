@@ -1,0 +1,49 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using RemoteLink;
+internal static class IdentityLoginProbe {
+ static List<string> report=new List<string>();
+ static void Check(bool ok,string title){if(!ok)throw new Exception(title);report.Add("PASS "+title);}
+ static T Find<T>(Form f,string name)where T:Control{return (T)f.Controls.Find(name,true).Single();}
+ static void Wait(Func<bool> test){for(int i=0;i<300;i++){Application.DoEvents();if(test())return;Thread.Sleep(50);}throw new Exception("UI wait timeout");}
+ static void Show(Form f){f.ShowInTaskbar=false;f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-1900,-1900);f.Opacity=0;f.Show();Application.DoEvents();}
+ static void Capture(Form f,string path){using(var bmp=new Bitmap(f.Width,f.Height)){bmp.SetResolution(f.DeviceDpi,f.DeviceDpi);f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(path);}}
+ [STAThread] static int Main(string[] args){
+  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+  string keyName="OrbiReach.statusdiag."+Guid.NewGuid().ToString("N");var provider=CngProvider.MicrosoftSoftwareKeyStorageProvider;
+  try{
+   var store=new WindowsCngIdentityStore(keyName);
+   var identity=store.CreateExplicit();
+   File.WriteAllBytes(args[3],store.CreateEnrollmentRequest(identity.Fingerprint));
+   Wait(()=>File.Exists(args[4]));
+   var root=File.ReadAllBytes(args[1]);var cert=File.ReadAllBytes(args[4]);int switches=0;
+   var transport=new LocalIdentityLogin(Path.Combine(Path.GetDirectoryName(args[0]),"service-trust.exe"),keyName);
+   using(var f=new IdentityLoginDialog(null,store,()=>{switches++;return System.Threading.Tasks.Task.FromResult(0);},transport,null,()=>root,()=>cert)){
+    Show(f);var start=Find<Button>(f,"identityLoginStart");var consent=Find<CheckBox>(f,"identityLoginConsent");
+    Check(!f.Busy&&!start.Enabled&&!consent.Enabled&&switches==0,"opening secure login does not connect or switch preview");
+    Find<TextBox>(f,"identityLoginPort").Text=args[2];Find<TextBox>(f,"identityLoginName").Text="wrong.test";
+    Find<Button>(f,"identityLoginRoot").PerformClick();Find<Button>(f,"identityLoginCert").PerformClick();
+    Check(!start.Enabled&&consent.Enabled,"public certificate and CA selection require separate explicit consent");
+    Check(Find<TextBox>(f,"identityLoginFingerprint").Text.Replace(Environment.NewLine,"")==identity.Fingerprint,"persistent identity fingerprint matches supplied public certificate");
+    consent.Checked=true;Check(start.Enabled,"checked consent permits explicit login");
+    start.PerformClick();Wait(()=>!f.Busy);Check(!f.Connected&&!consent.Checked&&switches==1,"wrong service identity does not log in or fall back");
+    Find<TextBox>(f,"identityLoginName").Text="orbireach.test";Check(!start.Enabled,"editing service details requires fresh consent");
+    consent.Checked=true;start.PerformClick();Wait(()=>f.Connected&&f.Observations>=3);
+    Check(switches==2&&f.Busy&&Find<Label>(f,"identityLoginResult").Text.Contains("TLS 1.3"),"actual native CNG session stays connected across fresh authenticated heartbeats");
+    Check(f.Controls.Cast<Control>().All(c=>c.Left>=0&&c.Top>=0&&c.Right<=f.ClientSize.Width&&c.Bottom<=f.ClientSize.Height),"login fits at DPI "+f.DeviceDpi);
+    Capture(f,Path.Combine(Path.GetDirectoryName(args[0]),"identity-login.png"));
+    Find<Button>(f,"identityLoginStop").PerformClick();Check(!f.Connected,"disconnect hides connected state immediately");Wait(()=>!f.Busy);
+    Check(!f.Connected&&!consent.Checked&&!start.Enabled,"disconnect retires authorization and resets consent");
+    f.Close();
+   }
+   File.WriteAllLines(args[0],report);return 0;
+  }catch(Exception e){report.Add("FAIL "+e);File.WriteAllLines(args[0],report);return 1;}
+  finally{if(CngKey.Exists(keyName,provider,CngKeyOpenOptions.UserKey)){using(var key=CngKey.Open(keyName,provider,CngKeyOpenOptions.UserKey))key.Delete();}}
+ }
+}

@@ -37,6 +37,21 @@ type AuthenticatedStatusReceipt struct {
 // is deliberately no TLS 1.2 downgrade or insecure verification override.
 // The signer is opened lazily by the TLS certificate-selection callback.
 func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner) (receipt AuthenticatedStatusReceipt, err error) {
+	return runLoopbackStatus(ctx, p, certificateDER, open, nil)
+}
+
+// MaintainLoopbackStatus keeps a single verified connection alive until the
+// caller cancels, the lease expires or a status exchange fails. Receipts only
+// follow fresh authenticated replies; no reconnect or legacy fallback.
+func MaintainLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error) error {
+	if observe == nil {
+		return domain.ErrInvalid
+	}
+	_, err := runLoopbackStatus(ctx, p, certificateDER, open, observe)
+	return err
+}
+
+func runLoopbackStatus(ctx context.Context, p ServiceTrustProfile, certificateDER []byte, open OpenStatusSigner, observe func(AuthenticatedStatusReceipt) error) (receipt AuthenticatedStatusReceipt, err error) {
 	addr, e := netip.ParseAddr(p.Route)
 	if ctx == nil || open == nil || e != nil || !addr.IsLoopback() || addr.Zone() != "" || p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
 		return receipt, domain.ErrInvalid
@@ -55,16 +70,22 @@ func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, cert
 	if e != nil {
 		return receipt, e
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	lifetime := 5 * time.Second
+	if observe != nil {
+		lifetime = 15 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, lifetime)
 	defer cancel()
-	raw, e := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(p.Port)))
+	handshake, stopHandshake := context.WithTimeout(ctx, 5*time.Second)
+	defer stopHandshake()
+	raw, e := (&net.Dialer{}).DialContext(handshake, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(p.Port)))
 	if e != nil {
 		return receipt, e
 	}
 	defer raw.Close()
 	stop := context.AfterFunc(ctx, func() { raw.Close() })
 	defer stop()
-	deadline, _ := ctx.Deadline()
+	deadline, _ := handshake.Deadline()
 	if e = raw.SetDeadline(deadline); e != nil {
 		return receipt, e
 	}
@@ -87,7 +108,7 @@ func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, cert
 		return nil
 	}
 	config.GetClientCertificate = func(request *tls.CertificateRequestInfo) (*tls.Certificate, error) {
-		if !serverVerified || signer != nil || request == nil || request.Version != tls.VersionTLS13 || ctx.Err() != nil {
+		if !serverVerified || signer != nil || request == nil || request.Version != tls.VersionTLS13 || handshake.Err() != nil {
 			return nil, domain.ErrUnauthorized
 		}
 		candidate, openErr := open()
@@ -109,7 +130,7 @@ func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, cert
 		return certificate, nil
 	}
 	secure := tls.Client(raw, config)
-	if e = secure.HandshakeContext(ctx); e != nil {
+	if e = secure.HandshakeContext(handshake); e != nil {
 		return receipt, e
 	}
 	state := secure.ConnectionState()
@@ -123,8 +144,30 @@ func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, cert
 	if closeErr != nil {
 		return receipt, closeErr
 	}
+	hardUntil, _ := ctx.Deadline()
+	if record.NotAfter.Before(hardUntil) {
+		hardUntil = record.NotAfter
+	}
+	for _, chain := range state.VerifiedChains {
+		for _, cert := range chain {
+			if cert.NotAfter.Before(hardUntil) {
+				hardUntil = cert.NotAfter
+			}
+		}
+	}
 	exchange := func(op, expected byte) error {
 		if e := ctx.Err(); e != nil {
+			return e
+		}
+		now := time.Now()
+		if !now.Before(hardUntil) {
+			return domain.ErrUnauthorized
+		}
+		limit := now.Add(3 * time.Second)
+		if hardUntil.Before(limit) {
+			limit = hardUntil
+		}
+		if e := raw.SetDeadline(limit); e != nil {
 			return e
 		}
 		n, e := secure.Write([]byte{op})
@@ -149,11 +192,35 @@ func AuthenticateLoopbackStatus(ctx context.Context, p ServiceTrustProfile, cert
 	if e = exchange(0x51, 0x50); e != nil {
 		return receipt, e
 	}
+	status := AuthenticatedStatusReceipt{"TLS 1.3", p.ServiceName, record.CertificateID, record.IdentityID}
+	if observe != nil {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			if e = ctx.Err(); e != nil {
+				return receipt, e
+			}
+			if !time.Now().Before(hardUntil) {
+				return receipt, domain.ErrUnauthorized
+			}
+			if e = observe(status); e != nil {
+				return receipt, e
+			}
+			select {
+			case <-ctx.Done():
+				return receipt, ctx.Err()
+			case <-ticker.C:
+			}
+			if e = exchange(0x51, 0x50); e != nil {
+				return receipt, e
+			}
+		}
+	}
 	if e = secure.Close(); e != nil {
 		return receipt, e
 	}
 	if e = ctx.Err(); e != nil {
 		return receipt, e
 	}
-	return AuthenticatedStatusReceipt{"TLS 1.3", p.ServiceName, record.CertificateID, record.IdentityID}, nil
+	return status, nil
 }

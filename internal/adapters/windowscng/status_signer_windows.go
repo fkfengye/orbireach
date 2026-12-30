@@ -1,7 +1,7 @@
 //go:build windows
 
-// Package windowscng provides a narrow disposable-key signer for the native
-// authentication diagnostic. It never creates or exports a private key.
+// Package windowscng opens narrowly scoped existing application identities
+// for authenticated status TLS. It never creates or exports a private key.
 package windowscng
 
 import (
@@ -85,6 +85,16 @@ func OpenDisposableStatusSigner(name string) (result *Signer, err error) {
 	if !disposableName(name) {
 		return nil, errors.New("not a disposable status key")
 	}
+	return openStatusSigner(name)
+}
+
+// OpenLocalIdentityStatusSigner is used only by the explicit authenticated
+// login flow, after TLS server authentication. No caller-chosen key name.
+func OpenLocalIdentityStatusSigner() (*Signer, error) {
+	return openStatusSigner("OrbiReach.LocalIdentity.P256.v1")
+}
+
+func openStatusSigner(name string) (result *Signer, err error) {
 	providerName, _ := syscall.UTF16PtrFromString("Microsoft Software Key Storage Provider")
 	keyName, _ := syscall.UTF16PtrFromString(name)
 	var provider, key uintptr
