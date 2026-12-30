@@ -41,6 +41,10 @@ public final class PrivateDirectoryClient implements Closeable {
   c.checkValidity();return c;
  }
  public static PrivateDirectoryClient connect(Profile p,KeyPair identity)throws Exception{
+  return connect(p,identity,null);
+ }
+ /** Explicit instance-local TLS provider; never changes global Security providers. */
+ public static PrivateDirectoryClient connect(Profile p,KeyPair identity,Provider provider)throws Exception{
   if(p==null||identity==null||!isPrivateRoute(p.route)||p.port<1||p.port>65535||!nameValid(p.serviceName))throw new GeneralSecurityException("Invalid private profile");
   X509Certificate root=certificate(p.root),leaf=certificate(p.certificate);
   boolean[] rootUsage=root.getKeyUsage();
@@ -51,8 +55,8 @@ public final class PrivateDirectoryClient implements Closeable {
   for(int i=1;i<usage.length;i++)if(usage[i])throw new GeneralSecurityException("Invalid device certificate usage");
   if(!Arrays.equals(leaf.getPublicKey().getEncoded(),identity.getPublic().getEncoded())||!DeviceCsr.fingerprint(identity.getPublic().getEncoded()).equals(p.fingerprint))throw new GeneralSecurityException("Device identity mismatch");
   KeyStore roots=KeyStore.getInstance(KeyStore.getDefaultType());roots.load(null);roots.setCertificateEntry("service-root",root);
-  TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());tm.init(roots);
-  SSLContext tls=SSLContext.getInstance("TLSv1.3");tls.init(new KeyManager[]{new DeviceKeyManager(identity.getPrivate(),leaf)},tm.getTrustManagers(),null);
+  TrustManagerFactory tm=provider==null?TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()):TrustManagerFactory.getInstance("PKIX",provider);tm.init(roots);
+  SSLContext tls=provider==null?SSLContext.getInstance("TLSv1.3"):SSLContext.getInstance("TLSv1.3",provider);tls.init(new KeyManager[]{new DeviceKeyManager(identity.getPrivate(),leaf)},tm.getTrustManagers(),null);
   Socket raw=new Socket();SSLSocket secure=null;
   try{
    raw.connect(new InetSocketAddress(InetAddress.getByAddress(parseIPv4(p.route)),p.port),5000);raw.setSoTimeout(4000);

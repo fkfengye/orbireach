@@ -177,6 +177,9 @@ func TestJavaMobileDirectoryInterop(t *testing.T) {
 			count++
 		}
 	}
+	if os.Getenv("ORBIREACH_TEST_CONSCRYPT") == "1" && !strings.Contains(output.String(), "PASS application-scoped provider ready") {
+		t.Fatal("bundled provider test was not exercised")
+	}
 	if count != 2 || !rejected || !strings.Contains(output.String(), "PASS wrong service name denied") || !strings.Contains(output.String(), "PASS public route denied") || !registry.HasIdentity(rec.IdentityID) {
 		t.Fatal("mobile interoperability incomplete")
 	}

@@ -1,7 +1,8 @@
 ﻿param(
  [Parameter(Mandatory=$true)][string]$SdkRoot,
  [Parameter(Mandatory=$true)][string]$JavaHome,
- [Parameter(Mandatory=$true)][ValidatePattern('^dist-v[0-9]\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}-dev(?:-[a-z0-9]+)*$')][string]$OutputName
+ [Parameter(Mandatory=$true)][ValidatePattern('^dist-v[0-9]\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}-dev(?:-[a-z0-9]+)*$')][string]$OutputName,
+ [string]$ConscryptAar
 )
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -28,22 +29,37 @@ $stage=Join-Path $repo ('.cache\android-apk-builds\'+[Guid]::NewGuid().ToString(
 $classes=Join-Path $stage 'classes';$dex=Join-Path $stage 'dex'
 New-Item -ItemType Directory -Force -Path $classes,$dex | Out-Null
 $android=Join-Path $repo 'mobile\android'
+# Pinned official Conscrypt dependency, application-local. Not a system provider.
+if(!$ConscryptAar){$ConscryptAar=Join-Path $repo '.cache\android-toolchain\conscrypt-2.10.0\conscrypt-android-2.10.0.aar'}
+$ConscryptAar=(Resolve-Path -LiteralPath $ConscryptAar).Path
+$expectedConscrypt='ac0f6c1b6ae6625603b8f68bb1dd5b9120115d97f2428e98679bf97c3e520551'
+if((Get-FileHash -LiteralPath $ConscryptAar -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedConscrypt){throw 'Conscrypt AAR checksum mismatch'}
+$conscryptJar=Join-Path $stage 'conscrypt.jar'
+$env:ORBIREACH_CONSCRYPT_AAR=$ConscryptAar
+$env:ORBIREACH_CONSCRYPT_JAR=$conscryptJar
+@'
+import os,pathlib,zipfile
+with zipfile.ZipFile(os.environ['ORBIREACH_CONSCRYPT_AAR']) as z:
+ pathlib.Path(os.environ['ORBIREACH_CONSCRYPT_JAR']).write_bytes(z.read('classes.jar'))
+'@ | python -
+if($LASTEXITCODE -ne 0){throw 'Conscrypt class extraction failed'}
 $javafiles=Get-ChildItem -LiteralPath (Join-Path $android 'app\src\main\java') -Recurse -Filter '*.java' | ForEach-Object FullName
-& $javac -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -d $classes $javafiles
+& $javac -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -classpath $conscryptJar -d $classes $javafiles
 if($LASTEXITCODE -ne 0){throw 'Native Java app compilation failed'}
 $compiled=Get-ChildItem -LiteralPath $classes -Recurse -Filter '*.class' | ForEach-Object FullName
-& $d8 --release --min-api 26 --lib $androidJar --output $dex $compiled
+& $d8 --release --min-api 26 --lib $androidJar --output $dex $compiled $conscryptJar
 if($LASTEXITCODE -ne 0){throw 'DEX compilation failed'}
 $manifest=Join-Path $stage 'AndroidManifest.xml'
 $source=(Get-Content -LiteralPath (Join-Path $android 'app\src\main\AndroidManifest.xml') -Raw)
 $version=$OutputName.Substring(6)
-$source=$source.Replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.orbireach.mobile" android:versionCode="1" android:versionName="'+$version+'">'))
+$source=$source.Replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.orbireach.mobile" android:versionCode="2" android:versionName="'+$version+'">'))
 [System.IO.File]::WriteAllText($manifest,$source,(New-Object System.Text.UTF8Encoding($false)))
 $base=Join-Path $stage 'base.apk'
 & $aapt link -I $androidJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 35 -o $base
 if($LASTEXITCODE -ne 0){throw 'APK resource link failed'}
 $env:ORBIREACH_APK_BASE=$base
 $env:ORBIREACH_APK_DEX=$dex
+$env:ORBIREACH_ANDROID_SOURCE=$android
 @'
 import pathlib,zipfile,os
 base=pathlib.Path(os.environ['ORBIREACH_APK_BASE'])
@@ -52,8 +68,16 @@ files=sorted(dex.glob('classes*.dex'))
 if not files:raise RuntimeError('DEX output missing')
 with zipfile.ZipFile(base,'a',compression=zipfile.ZIP_DEFLATED) as z:
  for p in files:z.write(p,p.name)
+ with zipfile.ZipFile(os.environ['ORBIREACH_CONSCRYPT_AAR']) as aar:
+  abis=('arm64-v8a','armeabi-v7a','x86','x86_64')
+  for abi in abis:
+   name='libconscrypt_jni.so'
+   z.writestr('lib/'+abi+'/'+name,aar.read('jni/'+abi+'/'+name))
+ resources=pathlib.Path(os.environ['ORBIREACH_ANDROID_SOURCE'])/'app/src/main/resources/META-INF'
+ for name in ('CONSCRYPT-LICENSE.txt','CONSCRYPT-NOTICE.txt'):
+  z.write(resources/name,'META-INF/'+name)
 '@ | python -
-if($LASTEXITCODE -ne 0){throw 'DEX packaging failed'}
+if($LASTEXITCODE -ne 0){throw 'DEX/native dependency packaging failed'}
 $aligned=Join-Path $stage 'aligned.apk'
 & $align -f 4 $base $aligned
 if($LASTEXITCODE -ne 0){throw 'APK alignment failed'}

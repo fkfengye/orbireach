@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference='Stop'
+﻿param([string]$ConscryptJar)
+$ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $env:GOTELEMETRY='off'
 $env:GOCACHE=Join-Path (Get-Location) '.cache\go-build'
@@ -9,6 +10,13 @@ $files=Get-ChildItem -LiteralPath 'mobile/android/app/src/main/java/org/orbireac
 javac -encoding UTF-8 -source 8 -target 8 -d $out $files mobile/android/tests/MobileTransportProbe.java
 if($LASTEXITCODE -ne 0){throw 'Portable mobile Java compile failed'}
 $env:ORBIREACH_JAVA_MOBILE_CP=$out
+$env:ORBIREACH_TEST_CONSCRYPT='0'
+if($ConscryptJar){
+ $ConscryptJar=(Resolve-Path -LiteralPath $ConscryptJar).Path
+ if((Get-FileHash -LiteralPath $ConscryptJar -Algorithm SHA256).Hash.ToLowerInvariant() -ne '69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b'){throw 'Conscrypt JVM checksum mismatch'}
+ $env:ORBIREACH_JAVA_MOBILE_CP="$out;$ConscryptJar"
+ $env:ORBIREACH_TEST_CONSCRYPT='1'
+}
 go test -count=1 -v ./internal/application -run '^TestJavaMobileDirectoryInterop$'
 if($LASTEXITCODE -ne 0){throw 'Java to Go interoperability failed'}
 Write-Output ('Mobile JVM test artifacts: '+$out)

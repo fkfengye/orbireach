@@ -47,9 +47,10 @@ public final class MainActivity extends Activity {
   updateButtons(false);
  }
  private void deviceCheck(){
-  boolean tls13=false;
-  try{javax.net.ssl.SSLContext ctx=javax.net.ssl.SSLContext.getInstance("TLSv1.3");ctx.init(null,null,null);for(String protocol:ctx.getSupportedSSLParameters().getProtocols())if("TLSv1.3".equals(protocol))tls13=true;}catch(Exception ignored){}
-  String note="Android API: "+android.os.Build.VERSION.SDK_INT+"\nABI: "+android.text.TextUtils.join(", ",android.os.Build.SUPPORTED_ABIS)+"\nTLS 1.3: "+(tls13?"系统提供支持":"待适配")+"\n这是本机检测，尚未与电脑建立连接。";
+  String tls;
+  try{tls=AndroidTlsProvider.select()==null?"系统提供支持":"应用兼容层提供支持";}
+  catch(Exception|LinkageError unavailable){tls="待适配";}
+  String note="Android API: "+android.os.Build.VERSION.SDK_INT+"\nABI: "+android.text.TextUtils.join(", ",android.os.Build.SUPPORTED_ABIS)+"\nTLS 1.3: "+tls+"\n这是本机检测，尚未与电脑建立连接。";
   new AlertDialog.Builder(this).setTitle("设备适配检测").setMessage(note).setPositiveButton("关闭",null).show();
  }
  private int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
@@ -85,7 +86,7 @@ public final class MainActivity extends Activity {
   worker.execute(()->{
    try{
     KeyPair key=identity.read();MobileProfile profile=MobileProfile.parse(raw,key);
-    try(PrivateDirectoryClient active=PrivateDirectoryClient.connect(profile.transport,key)){
+    try(PrivateDirectoryClient active=PrivateDirectoryClient.connect(profile.transport,key,AndroidTlsProvider.select())){
      if(run!=generation.get())return;client=active;
      while(run==generation.get()&&!Thread.currentThread().isInterrupted()){
       DirectoryCommand cmd=commands.poll();if(cmd==null)cmd=DirectoryCommand.list();
