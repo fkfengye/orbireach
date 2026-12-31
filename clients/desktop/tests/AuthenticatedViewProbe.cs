@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Linq;
@@ -17,6 +17,8 @@ internal static class AuthenticatedViewProbe {
  static Form Owner(){var f=new Form(){ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Location=new Point(-1900,-1900),Opacity=0};f.Show();return f;}
  [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+  Trace.Listeners.Add(new TextWriterTraceListener(Path.Combine(Path.GetDirectoryName(args[0]),"media-trace.txt")));
+  Trace.AutoFlush=true;
   var keyA="OrbiReach.statusdiag."+Guid.NewGuid().ToString("N");var keyB="OrbiReach.statusdiag."+Guid.NewGuid().ToString("N");var provider=CngProvider.MicrosoftSoftwareKeyStorageProvider;
   var stop=new CancellationTokenSource();Task runA=null,runB=null;
   try{

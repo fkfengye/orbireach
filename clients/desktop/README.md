@@ -62,3 +62,11 @@ Windows 29 起，构建需要可用的 x64 Windows Rust 工具链，由 `scripts
 ## 本地实验进程生命周期（2026-12-31 构建 05）
 
 独立有界 I/O、退出确认及异步回收；匹配回复但无干净退出不发放结果。52 项证书/审批/故障回归通过。运行 `clients/desktop/test-local-identity.ps1 -OutputName dist-v6.12.31.05-dev-lab-lifecycle` 复验已校验包内助手与独立故障夹具（不纳入发布包）。[方案](../../docs/superpowers/specs/2026-12-31-OrbiReach-local-lab-lifecycle-design.md) · [验收](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md)。
+
+### 审批窗口职责回归（G1-01）
+
+运行 `powershell -NoProfile -File clients/desktop/test-approval-dialogs.ps1`，验证纯时限、默认拒绝、回退失效及固定合成身份的三种审批布局。详见[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md)。
+
+### 媒体适配职责回归（G1-02）
+
+运行 `powershell -NoProfile -File clients/desktop/test-media-startup.ps1 -OutputName dist-v6.12.31.08-dev-media-lifecycle-ui`，验证双阶段启动关闭、期限、协议及 UI 回调；实际合成媒体仍以既有 watchdog/认证观看测试为准。[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。

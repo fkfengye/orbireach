@@ -26,7 +26,7 @@ go -C server/signaling-server test -count=1 -v ./internal/domain ./internal/adap
 if($LASTEXITCODE -ne 0){throw 'fingerprint interop failed'}
 
 $uiExe=Join-Path $out 'IdentityDialogProbe.exe'
-$files=@('clients/desktop/tests/IdentityDialogProbe.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/IdentityDialog.cs','clients/desktop/src/PairingConsentDialog.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('clients/desktop/tests/IdentityDialogProbe.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/IdentityDialog.cs','clients/desktop/src/PairingConsentDialog.cs','clients/desktop/src/PairingConsentView.cs','clients/desktop/src/PairingVerificationCode.cs','clients/desktop/src/ApprovalDeadline.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$uiExe) /win32manifest:clients/desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll $files
 if($LASTEXITCODE -ne 0){throw 'identity dialog compile failed'}
 Copy-Item -LiteralPath 'clients/desktop/assets/RemoteLink.exe.config' -Destination ($uiExe+'.config')
@@ -60,7 +60,7 @@ $faultHelper=Join-Path $out 'LabFaultFixture.exe'
 & $csc /nologo /warnaserror+ /target:exe /platform:x64 ('/out:'+$faultHelper) /reference:System.Web.Extensions.dll (Resolve-Path -LiteralPath "clients/desktop/tests/LabFaultFixture.cs").Path
 if($LASTEXITCODE -ne 0){throw 'lab fault fixture failed'}
 $certUi=Join-Path $out 'CertificateCenterProbe.exe'
-$files=@('clients/desktop/tests/CertificateCenterProbe.cs','clients/desktop/src/CertificateInspector.cs','clients/desktop/src/LocalEnrollmentLabSession.cs','clients/desktop/src/LocalLabProcess.cs','clients/desktop/src/CertificateCenterDialog.cs','clients/desktop/src/CertificateCenterView.cs','clients/desktop/src/CertificateCenterState.cs','clients/desktop/src/CertificateLabWorkflow.cs','clients/desktop/src/ClientDiagnostics.cs','clients/desktop/src/EnrollmentApprovalDialog.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('clients/desktop/tests/CertificateCenterProbe.cs','clients/desktop/src/CertificateInspector.cs','clients/desktop/src/LocalEnrollmentLabSession.cs','clients/desktop/src/LocalLabProcess.cs','clients/desktop/src/CertificateCenterDialog.cs','clients/desktop/src/CertificateCenterView.cs','clients/desktop/src/CertificateCenterState.cs','clients/desktop/src/CertificateLabWorkflow.cs','clients/desktop/src/ClientDiagnostics.cs','clients/desktop/src/EnrollmentApprovalDialog.cs','clients/desktop/src/EnrollmentApprovalView.cs','clients/desktop/src/ApprovalDeadline.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$certUi) /win32manifest:clients/desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll $files
 if($LASTEXITCODE -ne 0){throw 'certificate UI probe compile failed'}
 Copy-Item -LiteralPath 'clients/desktop/assets/RemoteLink.exe.config' -Destination ($certUi+'.config')

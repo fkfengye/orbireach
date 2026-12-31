@@ -37,3 +37,7 @@
 - [R5-B 证书中心职责拆分实施与验收](2026-12-31-OrbiReach-certificate-center-refactor-implementation.md)
 
 - [R5-C 本地实验子进程生命周期整改实施与验收](2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md)
+
+- [G1-01 / R5-D Windows 审批窗口职责重构验收](2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md)
+
+- [G1-02 / R5-E1 Windows 媒体适配职责重构验收](2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)

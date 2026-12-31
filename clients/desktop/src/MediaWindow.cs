@@ -3,19 +3,14 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.WinForms;
 
 namespace RemoteLink
 {
     public sealed class MediaWindow : Form
     {
-        private static readonly Uri PageUri = new Uri("https://remotehub-media.local/index.html");
-        private const int MaxMessageCharacters = 100000;
-        private readonly JavaScriptSerializer serializer = new JavaScriptSerializer { MaxJsonLength = 131072 };
-        private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
+        private readonly MediaPageProtocol protocol = new MediaPageProtocol();
+        private readonly IMediaBrowser browser;
         private readonly Label status = new Label { AutoSize = true, ForeColor = Color.White, Font = new Font("Microsoft YaHei UI", 11F) };
         private readonly ClientDiagnostics diagnostics = new ClientDiagnostics("media-window");
         private readonly SessionSafetyLease lease;
@@ -24,6 +19,7 @@ namespace RemoteLink
         private readonly object[] ice;
         private readonly bool synthetic;
         private readonly Timer safetyTimer = new Timer { Interval = 200 };
+        // 保留 UI 消息回调内完成语义；关闭先锁定 stopped，避免同步续执行复活会话。
         private readonly TaskCompletionSource<bool> ready = new TaskCompletionSource<bool>();
 
         private long leaseSequence;
@@ -31,6 +27,7 @@ namespace RemoteLink
         private bool initialized;
         private bool allowCapture;
         private bool stopped;
+        private bool closeNotified;
 
         public event Action<Dictionary<string, object>> MediaEvent;
         public event Action LocalClosed;
@@ -41,7 +38,7 @@ namespace RemoteLink
         public Task Ready { get { return ready.Task; } }
 
         internal MediaWindow(SessionSafetyLease lease, string peerName, bool host,
-            object[] iceServers, bool testOnly = false)
+            object[] iceServers, bool testOnly = false, IMediaBrowser testBrowser = null)
         {
             if (lease == null || lease.Remaining() <= 0)
                 throw new InvalidOperationException("Session authorization unavailable");
@@ -51,6 +48,7 @@ namespace RemoteLink
             role = host ? "host" : "viewer";
             ice = iceServers ?? new object[0];
             synthetic = testOnly;
+            browser = testBrowser ?? new MediaBrowserAdapter();
 
             InitializeLayout(peerName, host);
             BindLifecycle();
@@ -68,7 +66,7 @@ namespace RemoteLink
             BackColor = Color.FromArgb(15, 20, 32);
 
             var header = CreateHeader(peerName, host);
-            Controls.Add(view);
+            Controls.Add(browser.Control);
             Controls.Add(header);
             ResumeLayout(true);
         }
@@ -150,37 +148,28 @@ namespace RemoteLink
                 }
                 catch (Exception error)
                 {
-                    diagnostics.Report("initialization", "failed", error);
-                    ready.TrySetException(error);
-                    Emit(new Dictionary<string, object>
-                    {
-                        { "type", "error" }, { "message", "媒体组件初始化失败" }
-                    });
+                    HandleInitializationFailure(error);
                 }
             };
             FormClosing += (sender, args) =>
             {
                 StopNow();
-                if (!closeFromOwner && LocalClosed != null) LocalClosed();
+                NotifyLocalClosed();
             };
             safetyTimer.Tick += (sender, args) => CheckSafety();
-            Shown += (sender, args) => safetyTimer.Start();
+            Shown += (sender, args) => { if (!stopped) safetyTimer.Start(); };
         }
 
         private void CheckSafety()
         {
-            if (lease.Remaining() <= 0)
-            {
-                SafetyStop();
-                return;
-            }
+            if (!CanContinue()) return;
             if (lease.Accepted && lease.AuthorizationSeconds <= 15)
                 status.Text = "授权剩余 " + lease.AuthorizationSeconds + " 秒，到期自动停止";
         }
 
         private async Task InitializeMedia()
         {
-            if (initialized || stopped) return;
+            if (initialized || !CanContinue()) return;
             initialized = true;
             diagnostics.Report("initialization", "start");
 
@@ -190,76 +179,73 @@ namespace RemoteLink
                 throw new FileNotFoundException("缺少媒体适配器文件");
 
             string runtimeFolder = Path.Combine(baseDirectory, ".runtime", "wv-" + Guid.NewGuid().ToString("N"));
-            var environment = await CoreWebView2Environment.CreateAsync(null, runtimeFolder);
-            await view.EnsureCoreWebView2Async(environment);
+            await browser.CreateEnvironmentAsync(runtimeFolder);
+            if (!CanContinue()) return;
+            await browser.InitializeControlAsync();
+            if (!CanContinue()) return;
 
-            if (stopped || lease.Remaining() <= 0)
-            {
-                SafetyStop();
-                return;
-            }
-
-            ConfigureBrowser(view.CoreWebView2, contentFolder);
-            view.CoreWebView2.Navigate(PageUri.AbsoluteUri);
+            browser.Configure(contentFolder, MayStartCapture, HandleWebMessage, HandleProcessFailed);
+            if (CanContinue()) browser.Navigate();
         }
 
-        private void ConfigureBrowser(CoreWebView2 browser, string contentFolder)
+        private bool CanContinue()
         {
-            browser.SetVirtualHostNameToFolderMapping("remotehub-media.local",
-                contentFolder, CoreWebView2HostResourceAccessKind.DenyCors);
-            browser.Settings.AreDevToolsEnabled = false;
-            browser.Settings.AreDefaultContextMenusEnabled = false;
-            browser.Settings.IsStatusBarEnabled = false;
-            browser.Settings.AreHostObjectsAllowed = false;
-            browser.Settings.IsWebMessageEnabled = true;
+            if (stopped) return false;
+            if (lease.Remaining() > 0) return true;
+            SafetyStop();
+            return false;
+        }
 
-            // 媒体页面只能访问捆绑资源。远端导航或任意页面消息不能获得系统捕获权限。
-            browser.NavigationStarting += (sender, args) =>
+        private void HandleInitializationFailure(Exception error)
+        {
+            // SDK 完成并不表示窗口仍在；关闭后的任何迟到异常不再发布。
+            if (stopped) return;
+            diagnostics.Report("initialization", "failed", error);
+            ready.TrySetException(error);
+            Emit(new Dictionary<string, object>
             {
-                if (!String.Equals(args.Uri, PageUri.AbsoluteUri, StringComparison.Ordinal)) args.Cancel = true;
-            };
-            browser.NewWindowRequested += (sender, args) => args.Handled = true;
-            browser.PermissionRequested += (sender, args) => args.State = CoreWebView2PermissionState.Deny;
-            browser.ScreenCaptureStarting += (sender, args) =>
+                { "type", "error" }, { "message", "媒体组件初始化失败" }
+            });
+            StopNow();
+            if (!IsDisposed) Close();
+        }
+
+        private void NotifyLocalClosed()
+        {
+            if (closeFromOwner || closeNotified) return;
+            closeNotified = true;
+            if (LocalClosed != null) LocalClosed();
+        }
+
+        private void HandleProcessFailed()
+        {
+            if (stopped) return;
+            diagnostics.Report("renderer", "process_failed");
+            Emit(new Dictionary<string, object>
             {
-                if (!MayStartCapture(browser.Source)) args.Cancel = true;
-            };
-            browser.WebMessageReceived += (sender, args) => HandleWebMessage(args);
-            browser.ProcessFailed += (sender, args) =>
-            {
-                if (stopped) return;
-                diagnostics.Report("renderer", "process_failed");
-                Emit(new Dictionary<string, object>
-                {
-                    { "type", "error" }, { "message", "媒体进程已停止" }, { "sessionId", sessionId }
-                });
-            };
+                { "type", "error" }, { "message", "媒体进程已停止" }, { "sessionId", sessionId }
+            });
         }
 
         private bool MayStartCapture(string source)
         {
             return role == "host" && allowCapture && !stopped && lease.Remaining() > 0
-                && String.Equals(source, PageUri.AbsoluteUri, StringComparison.Ordinal);
+                && MediaPageProtocol.IsLocalPage(source);
         }
 
-        private void HandleWebMessage(CoreWebView2WebMessageReceivedEventArgs args)
+        private void HandleWebMessage(string source, string raw)
         {
-            if (stopped || !String.Equals(args.Source, PageUri.AbsoluteUri, StringComparison.Ordinal)) return;
+            if (stopped || !MediaPageProtocol.IsLocalPage(source)) return;
             try
             {
-                string raw = args.WebMessageAsJson;
-                if (raw.Length > MaxMessageCharacters) return;
-                var message = serializer.Deserialize<Dictionary<string, object>>(raw);
-                if (message == null || !message.ContainsKey("type")) return;
-                string kind = Convert.ToString(message["type"]);
-
+                string kind;
+                var message = protocol.Decode(source, raw, sessionId, out kind);
+                if (message == null) return;
                 if (kind == "ready")
                 {
                     HandleReady();
                     return;
                 }
-                if (!message.ContainsKey("sessionId") || Convert.ToString(message["sessionId"]) != sessionId) return;
-
                 HandleSessionMessage(kind, message);
             }
             catch (Exception error)
@@ -343,13 +329,13 @@ namespace RemoteLink
 
         private void Emit(Dictionary<string, object> message)
         {
-            if (MediaEvent != null) MediaEvent(message);
+            if (!stopped && MediaEvent != null) MediaEvent(message);
         }
 
         private void Post(object message)
         {
-            if (stopped || view.CoreWebView2 == null || view.CoreWebView2.Source != PageUri.AbsoluteUri) return;
-            view.CoreWebView2.PostWebMessageAsJson(serializer.Serialize(message));
+            if (stopped) return;
+            browser.Post(protocol.Encode(message));
         }
 
         internal void RefreshLease()
@@ -401,18 +387,18 @@ namespace RemoteLink
         private void StopNow()
         {
             if (stopped) return;
+            stopped = true;
             allowCapture = false;
             safetyTimer.Stop();
             ResetMediaState();
             lease.Stop("local media closed");
 
             // 即使 WebView 已异常退出，撤销本地授权与释放资源也必须继续。
-            try { Post(new { type = "stop", sessionId }); }
+            try { browser.Post(protocol.Encode(new { type = "stop", sessionId })); }
             catch (Exception error) { diagnostics.Report("cleanup", "stop_message_failed", error); }
 
-            stopped = true;
             ready.TrySetCanceled();
-            try { view.Dispose(); }
+            try { browser.Dispose(); }
             catch (Exception error) { diagnostics.Report("cleanup", "dispose_failed", error); }
 
             diagnostics.Report("media", "stopped");
@@ -427,7 +413,11 @@ namespace RemoteLink
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) safetyTimer.Dispose();
+            if (disposing)
+            {
+                if (browser != null && lease != null) StopNow();
+                safetyTimer.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
