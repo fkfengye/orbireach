@@ -37,8 +37,12 @@ namespace RemoteLink
 
         internal static int AuthorizationCap(string phase)
         {
-            byte code = phase == "requested" ? (byte)1 : phase == "accepted" ? (byte)2 : (byte)0;
-            return checked((int)orbireach_session_cap_ms(code));
+            return checked((int)orbireach_session_cap_ms(PhaseCode(phase)));
+        }
+
+        internal static byte PhaseCode(string phase)
+        {
+            return phase == "requested" ? (byte)1 : phase == "accepted" ? (byte)2 : (byte)0;
         }
 
         internal static bool IsFresh(long started, long now)

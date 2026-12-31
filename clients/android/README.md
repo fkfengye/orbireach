@@ -23,10 +23,10 @@ Pinned Maven Central artifacts:
 
 - 直接构建时可通过 `-JavacHome` 指定 JDK 8，`-JavaHome` 继续供 D8 和签名工具使用。
 - JVM 回归可加 `-AndroidJsonJar`，指定 `com.vaadin.external.google:android-json:0.0.20131108.vaadin1` 的本地 JAR。脚本先核对哈希，再检查配置、目录解析、会话取消和诊断。该 JAR 仅用于测试，不打进 APK。
-- 详见[本轮验证记录与真机验收步骤](../../docs/superpowers/plans/2026-12-30-OrbiReach-P1-A-身份核对与连接诊断.md)。
+- 详见[本轮验证记录与真机验收步骤](../../docs/superpowers/plans/archive/2026-12-30-OrbiReach-P1-A-身份核对与连接诊断.md)。
 
 ## Rust JNI 设备码共享（Android 30）
 
 - 项目专用 NDK r30（30.0.16248370）与四种 Android Rust target 为直接 SDK 构建前置条件；可通过 `-NdkRoot` 指定，生成物不提交 Git。
 - Windows 宿主 JVM 实际 JNI、缺库与错版拒绝、共享契约、四 ABI ELF 检查及签名 APK 通过。Android 30（versionCode 5）APK：`releases/android/universal/dist-v6.12.30.30-dev-rust-jni.apk`，SHA-256 `5a607f13a797630a71be804f48a68e7a9a9dfd79c0790a11914f14f8745cfe5e`。与 28 使用相同调试签名，仍仅 INTERNET 权限。
-- 未安装或运行 Android 30 真机，不增加连接、采集、控制等功能。详见[本轮方案及验收](../../docs/superpowers/plans/2026-12-30-OrbiReach-android-rust-jni-integration.md)。
+- 未安装或运行 Android 30 真机，不增加连接、采集、控制等功能。详见[本轮方案及验收](../../docs/superpowers/plans/archive/2026-12-30-OrbiReach-android-rust-jni-integration.md)。

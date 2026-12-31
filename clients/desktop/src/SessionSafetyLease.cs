@@ -148,54 +148,40 @@ namespace RemoteLink
             var currentWall = lastWallTime;
             long currentTicks = lastMonotonicTime;
 
-            // 旧请求晚到不更新预算；停掉的授权不能被晚到响应恢复。
-            if (IsOlder(requestStarted)) return true;
-            if (!IsFreshRequest(requestStarted, currentTicks))
-            {
-                Stop("stale signaling response");
-                return false;
-            }
-
             DateTimeOffset expires;
-            if (!TryValidateSession(session, out expires))
+            bool valid = TryValidateSession(session, out expires);
+            ObservationDecision decision = RustSessionObservation.Decide(phase,
+                valid ? session.state : null, valid && expires > currentWall,
+                valid && expires < authorizationDeadline, requestStarted, lastFreshSignal, currentTicks);
+            // 旧响应不刷新期限；任何停止或无效快照不能授予权限。
+            if (decision == ObservationDecision.IgnoreOlder) return true;
+            if (!valid || !ApplyDeadline(decision, session.state, expires, currentWall, currentTicks))
             {
-                Stop("authorization removed or invalid");
+                Stop(RustSessionObservation.Failure(decision));
                 return false;
             }
-
-            if (phase == "accepted" && session.state != "accepted")
-            {
-                Stop("authorization regressed");
-                return false;
-            }
-
-            if (expires <= currentWall)
-            {
-                Stop("authorization expired");
-                return false;
-            }
-
-            UpdateDeadline(session.state, expires, currentWall, currentTicks);
             lastFreshSignal = requestStarted;
             return Remaining() > 0;
         }
 
-        private void UpdateDeadline(string nextPhase, DateTimeOffset expires,
-            DateTimeOffset currentWall, long currentTicks)
+        private bool ApplyDeadline(ObservationDecision decision, string nextPhase,
+            DateTimeOffset expires, DateTimeOffset currentWall, long currentTicks)
         {
-            // 只有 requested -> accepted 这一状态边界可以延长绝对授权时限。
-            if (phase == "requested" && nextPhase == "accepted")
+            switch (decision)
             {
-                phase = "accepted";
-                SetDeadline(expires, currentWall, currentTicks, RustSessionBudget.AuthorizationCap(nextPhase));
-                return;
-            }
-
-            if (expires < authorizationDeadline)
-            {
-                authorizationDeadline = expires;
-                monotonicDeadline = Math.Min(monotonicDeadline,
-                    currentTicks + MillisecondsBetween(expires, currentWall));
+                case ObservationDecision.ResetDeadline:
+                    phase = nextPhase;
+                    SetDeadline(expires, currentWall, currentTicks, RustSessionBudget.AuthorizationCap(nextPhase));
+                    return true;
+                case ObservationDecision.ShortenDeadline:
+                    authorizationDeadline = expires;
+                    monotonicDeadline = Math.Min(monotonicDeadline,
+                        currentTicks + MillisecondsBetween(expires, currentWall));
+                    return true;
+                case ObservationDecision.KeepDeadline:
+                    return true;
+                default:
+                    return false;
             }
         }
 

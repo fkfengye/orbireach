@@ -124,6 +124,6 @@ fn shared_session_lease_v1() {
         );
         count += 1;
     }
-    assert!(seen.len() >= 24 && count >= 78, "incomplete fixture");
+    assert!(seen.len() >= 33 && count >= 101, "incomplete fixture");
     println!("PASS {} scenarios, {count} session steps", seen.len());
 }

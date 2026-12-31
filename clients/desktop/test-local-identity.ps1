@@ -1,3 +1,4 @@
+param([string]$OutputName)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..\..')
 $env:GOTELEMETRY='off'
@@ -39,18 +40,33 @@ if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $uiReport -Pattern '^FAIL')
 $env:ORBIREACH_TEST_CERT_DIR=$out
 go -C server/signaling-server test -count=1 -v ./cmd/certificate-inspect -run '^TestWindowsInspectionPublicFixtures$'
 if($LASTEXITCODE -ne 0){throw 'public DER fixtures failed'}
-go -C server/signaling-server build -o (Join-Path $out 'certificate-inspect.exe') ./cmd/certificate-inspect
-if($LASTEXITCODE -ne 0){throw 'public DER parser build failed'}
-go -C server/signaling-server build -o (Join-Path $out 'enrollment-lab.exe') ./cmd/enrollment-lab
-if($LASTEXITCODE -ne 0){throw 'local enrollment lab build failed'}
+if($OutputName){
+ $runtime=Join-Path $out 'verified-runtime'
+ python clients/desktop/windows-runtime-manifest.py copy (Join-Path (Get-Location) ('artifacts/windows/x64/'+$OutputName)) $runtime
+ if($LASTEXITCODE -ne 0){throw 'Runtime copy failed'}
+ foreach($name in @('certificate-inspect.exe','enrollment-lab.exe')){
+  $source=Join-Path $runtime $name
+  $dest=Join-Path $out $name
+  Copy-Item -LiteralPath $source -Destination $dest
+  if((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $dest).Hash){throw 'Helper digest mismatch'}
+ }
+}else{
+ go -C server/signaling-server build -o (Join-Path $out 'certificate-inspect.exe') ./cmd/certificate-inspect
+ if($LASTEXITCODE -ne 0){throw 'public DER parser build failed'}
+ go -C server/signaling-server build -o (Join-Path $out 'enrollment-lab.exe') ./cmd/enrollment-lab
+ if($LASTEXITCODE -ne 0){throw 'local enrollment lab build failed'}
+}
+$faultHelper=Join-Path $out 'LabFaultFixture.exe'
+& $csc /nologo /warnaserror+ /target:exe /platform:x64 ('/out:'+$faultHelper) /reference:System.Web.Extensions.dll (Resolve-Path -LiteralPath "clients/desktop/tests/LabFaultFixture.cs").Path
+if($LASTEXITCODE -ne 0){throw 'lab fault fixture failed'}
 $certUi=Join-Path $out 'CertificateCenterProbe.exe'
-$files=@('clients/desktop/tests/CertificateCenterProbe.cs','clients/desktop/src/CertificateInspector.cs','clients/desktop/src/LocalEnrollmentLabSession.cs','clients/desktop/src/CertificateCenterDialog.cs','clients/desktop/src/EnrollmentApprovalDialog.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('clients/desktop/tests/CertificateCenterProbe.cs','clients/desktop/src/CertificateInspector.cs','clients/desktop/src/LocalEnrollmentLabSession.cs','clients/desktop/src/LocalLabProcess.cs','clients/desktop/src/CertificateCenterDialog.cs','clients/desktop/src/CertificateCenterView.cs','clients/desktop/src/CertificateCenterState.cs','clients/desktop/src/CertificateLabWorkflow.cs','clients/desktop/src/ClientDiagnostics.cs','clients/desktop/src/EnrollmentApprovalDialog.cs','clients/desktop/src/LocalIdentity.cs','clients/desktop/src/VisualKit.cs','clients/desktop/src/FrameworkInfo.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /target:winexe /platform:x64 ('/out:'+$certUi) /win32manifest:clients/desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll $files
 if($LASTEXITCODE -ne 0){throw 'certificate UI probe compile failed'}
 Copy-Item -LiteralPath 'clients/desktop/assets/RemoteLink.exe.config' -Destination ($certUi+'.config')
 $certReport=Join-Path $out 'certificate-center-probe.txt'
 $p=Start-Process -FilePath $certUi -WorkingDirectory $out -ArgumentList ('"'+$certReport+'" "'+$der+'"') -PassThru -WindowStyle Hidden
-if(!$p.WaitForExit(60000)){throw 'certificate center probe timeout'}
+if(!$p.WaitForExit(90000)){throw 'certificate center probe timeout'}
 Get-Content -LiteralPath $certReport
 if($p.ExitCode -ne 0 -or (Select-String -LiteralPath $certReport -Pattern '^FAIL')){throw 'certificate center probe failed'}
 Write-Output ('Local identity test artifacts: '+$out)

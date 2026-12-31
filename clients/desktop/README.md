@@ -2,7 +2,7 @@
 
 ## 当前构建规则
 
-详见[构建目录与日期版本规则](../../docs/superpowers/plans/2026-12-30-OrbiReach-build-layout-and-versioning.md)。
+详见[构建目录与日期版本规则](../../docs/superpowers/specs/2026-12-30-OrbiReach-build-layout-and-versioning.md)。
 
 ## 启动
 新版在根目录 `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe`。双击根目录「打开开发客户端.cmd」打开最新成功构建。旧 `clients/desktop/dist-*` 按原名完整归档到 `artifacts/windows/x64/archive/`。
@@ -45,4 +45,20 @@ Windows 29 起，构建需要可用的 x64 Windows Rust 工具链，由 `scripts
 
 ## Rust 会话数值预算（2026-12-31 构建 01）
 
-构建 `dist-v6.12.31.01-dev-session-budget` 的运行时已接入 Rust 阶段时限、信令新鲜度和剩余预算。保持原 C# 授权身份、时区及亚毫秒精度、状态判定、停止与媒体释放。启动验证独立预算 ABI，不兼容即拒绝。运行 `scripts/test-session-contract.ps1 -OutputName dist-v6.12.31.01-dev-session-budget` 验证实际包内 DLL。旧包和默认指针未改。详见[方案和验收](../../docs/superpowers/plans/2026-12-31-OrbiReach-session-budget-ffi.md)。
+构建 `dist-v6.12.31.01-dev-session-budget` 的运行时已接入 Rust 阶段时限、信令新鲜度和剩余预算。保持原 C# 授权身份、时区及亚毫秒精度、状态判定、停止与媒体释放。启动验证独立预算 ABI，不兼容即拒绝。运行 `scripts/test-session-contract.ps1 -OutputName dist-v6.12.31.01-dev-session-budget` 验证实际包内 DLL。旧包和默认指针未改。详见[方案和验收](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-session-budget-ffi.md)。
+
+## Rust 会话观察决策（2026-12-31 构建 02）
+
+独立 observation ABI 统一纯快照观察顺序和期限操作；身份、时钟精度、状态存储和媒体清理依然由原平台流程负责。运行 `scripts/test-session-contract.ps1 -OutputName dist-v6.12.31.02-dev-session-observation` 复验实际包内 DLL。[设计](../../docs/superpowers/specs/2026-12-31-OrbiReach-session-observation-design.md) · [验收](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-session-observation-implementation.md)。
+
+## 登录窗口职责拆分（2026-12-31 构建 03）
+
+公开输入校验、布局和登录编排独立；34 项原生登录、配对及输入/诊断回归通过，DPI 168 原布局快照一致。详见[技术方案](../../docs/superpowers/specs/2026-12-31-OrbiReach-identity-login-refactor-design.md)和[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-identity-login-refactor-implementation.md)。
+
+## 证书中心职责拆分（2026-12-31 构建 04）
+
+公开文档状态、布局与本地实验流程独立；44 项证书/审批检查及 DPI 168 原布局快照一致。仍须显式审批和单独保存，不安装信任根。运行 `clients/desktop/test-local-identity.ps1 -OutputName dist-v6.12.31.04-dev-certificate-center-refactor` 复验包内助手。[设计](../../docs/superpowers/specs/2026-12-31-OrbiReach-certificate-center-refactor-design.md) · [验收](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-certificate-center-refactor-implementation.md)。
+
+## 本地实验进程生命周期（2026-12-31 构建 05）
+
+独立有界 I/O、退出确认及异步回收；匹配回复但无干净退出不发放结果。52 项证书/审批/故障回归通过。运行 `clients/desktop/test-local-identity.ps1 -OutputName dist-v6.12.31.05-dev-lab-lifecycle` 复验已校验包内助手与独立故障夹具（不纳入发布包）。[方案](../../docs/superpowers/specs/2026-12-31-OrbiReach-local-lab-lifecycle-design.md) · [验收](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md)。

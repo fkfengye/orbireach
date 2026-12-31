@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 . (Join-Path (Get-Location) 'scripts/build/rust-windows.ps1')
 Build-WindowsRustCore -Repo (Get-Location).Path -Destination $out -Profile debug
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$files=@('clients/desktop/tests/SessionSafetyProbe.cs','clients/desktop/src/SessionSafetyLease.cs','clients/desktop/src/RustSessionBudget.cs','clients/desktop/src/Model.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
+$files=@('clients/desktop/tests/SessionSafetyProbe.cs','clients/desktop/src/SessionSafetyLease.cs','clients/desktop/src/RustSessionBudget.cs','clients/desktop/src/RustSessionObservation.cs','clients/desktop/src/Model.cs')|ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 $probe=Join-Path $out 'SessionSafetyProbe.exe'
 & $csc /nologo /target:exe /platform:x64 ('/out:'+$probe) $files
 if($LASTEXITCODE -ne 0){throw 'watchdog probe compile failed'}

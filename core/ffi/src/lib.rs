@@ -2,6 +2,7 @@
 
 mod android_jni;
 mod session_budget;
+mod session_observation;
 
 use orbireach_protocol::DeviceCode;
 

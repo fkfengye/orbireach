@@ -3,7 +3,9 @@
 //! 不依赖系统时钟、网络或 UI 的观看授权状态机。调用方必须传入已认证的会话快照。
 
 mod budget;
+mod observation;
 pub use budget::{authorization_cap_ms, remaining_budget_ms, request_is_fresh, SIGNAL_SILENCE_MS};
+pub use observation::{decide_observation, ObservationAction, ObservationFacts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockSample {
@@ -121,30 +123,32 @@ impl AuthorizationLease {
         if self.remaining_ms(now) == 0 {
             return false;
         }
-        // 老的在途响应不能刷新授权或复活已停止的会话。
-        if request_started_ms < self.last_fresh_ms {
-            return true;
-        }
-        if !request_is_fresh(request_started_ms, now.monotonic_ms) {
-            self.stop(StopReason::StaleResponse);
-            return false;
-        }
-        let next = match snapshot {
-            Some(value) if self.matches_identity(value) => value,
-            _ => {
-                self.stop(StopReason::AuthorizationRemoved);
+        let next = snapshot.filter(|value| self.matches_identity(value));
+        let facts = ObservationFacts {
+            phase: next.map(|value| value.phase),
+            expires_in_future: next.is_some_and(|value| value.expires_wall_ms > now.wall_ms),
+            tightens_deadline: next
+                .is_some_and(|value| value.expires_wall_ms < self.wall_deadline_ms),
+        };
+        let action = match decide_observation(
+            self.phase,
+            facts,
+            request_started_ms,
+            self.last_fresh_ms,
+            now.monotonic_ms,
+        ) {
+            Ok(ObservationAction::IgnoreOlder) => return true,
+            Ok(action) => action,
+            Err(reason) => {
+                self.stop(reason);
                 return false;
             }
         };
-        if self.phase == Phase::Accepted && next.phase != Phase::Accepted {
-            self.stop(StopReason::AuthorizationRegressed);
+        let Some(next) = next else {
+            self.stop(StopReason::AuthorizationRemoved);
             return false;
-        }
-        if next.expires_wall_ms <= now.wall_ms {
-            self.stop(StopReason::AuthorizationExpired);
-            return false;
-        }
-        if !self.update_deadline(next, now) {
+        };
+        if !self.update_deadline(action, next, now) {
             return false;
         }
         self.last_fresh_ms = request_started_ms;
@@ -157,9 +161,14 @@ impl AuthorizationLease {
             && self.identity.viewer == next.viewer
     }
 
-    fn update_deadline(&mut self, next: &ViewSnapshot, now: ClockSample) -> bool {
+    fn update_deadline(
+        &mut self,
+        action: ObservationAction,
+        next: &ViewSnapshot,
+        now: ClockSample,
+    ) -> bool {
         // 只有 requested → accepted 转换可延长绝对期限；持续心跳不能无限续期。
-        if self.phase == Phase::Requested && next.phase == Phase::Accepted {
+        if action == ObservationAction::ResetDeadline {
             match bounded_deadline(next.expires_wall_ms, Phase::Accepted, now) {
                 Ok((wall, monotonic)) => {
                     self.phase = Phase::Accepted;
@@ -171,7 +180,7 @@ impl AuthorizationLease {
                     return false;
                 }
             }
-        } else if next.expires_wall_ms < self.wall_deadline_ms {
+        } else if action == ObservationAction::ShortenDeadline {
             self.wall_deadline_ms = next.expires_wall_ms;
             let duration = next.expires_wall_ms.saturating_sub(now.wall_ms) as u64;
             self.monotonic_deadline_ms = self

@@ -2,7 +2,7 @@
 
 2026-12-30 · `feature/art_base_20261230_v2` · 本地开发版
 
-[整体路线图](<2026-12-30-OrbiReach 整体改造方案与技术路线图.html>) · [移动端实施计划](2026-12-30-OrbiReach-P1-mobile-device-integration-and-code-quality.md) · [部署约束](2026-12-30-OrbiReach-P1-exact-lan-offline-issue.md)
+[整体路线图](<../../specs/2026-12-30-OrbiReach 整体改造方案与技术路线图.html>) · [移动端实施计划](2026-12-30-OrbiReach-P1-mobile-device-integration-and-code-quality.md) · [部署约束](2026-12-30-OrbiReach-P1-exact-lan-offline-issue.md)
 
 **本机回归已完成，荣耀 V9 与 Windows 双机验收待做。** 本轮先解决可独立验证的登记、连接和诊断问题。手机只开放设备目录和配对。后续观看功能仍依赖真机结果和媒体方案评审。
 

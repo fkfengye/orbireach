@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<!-- sfh:v2 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbiReach 跨平台设备交互模式图解</title>
+<meta name="description" content="一份图解讲清电脑、手机、服务端之间如何发现、连接、授权、传输和结束会话。">
+<style>
+:root{
+  --bg:#fbfaf7; --bg-soft:#f4f2ec; --card:#fffefb;
+  --text:#1c1c1a; --text-2:#55574f; --text-3:#6f7268;
+  --line:#e5e2d9; --line-strong:#cdc9be;
+  --accent:#1c5c86; --accent-soft:#e8f0f6;
+  --code-bg:#f3f1ea; --row-hover:#f7f5ef; --grid:rgba(28,28,26,.05);
+  --warn-bg:#fbf3e2; --warn-line:#e0c58a; --warn-text:#6b4a08;
+  --danger-bg:#fbeeec; --danger-line:#e0b4ae; --danger-text:#8a3229;
+  --ok-bg:#ecf5ee; --ok-line:#b4d3bd; --ok-text:#225f3e;
+  --f-blue-f:#e9f0f5; --f-blue-s:#8fadc4; --f-blue-t:#12405c;
+  --f-amber-f:#faf0da; --f-amber-s:#d9a441; --f-amber-t:#5e3f0a;
+  --f-gray-f:#f0eee7; --f-gray-s:#a9a79e; --f-gray-t:#2a2a27;
+  --f-red-f:#f7e9e7; --f-red-s:#c25a55; --f-red-t:#8a2f28;
+  --r-sm:4px; --r-md:8px; --r-lg:12px;
+  --sh-1:0 1px 2px rgba(28,28,26,.05); --sh-2:0 2px 12px -4px rgba(28,28,26,.12);
+  --font-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --content-w:780px; --toc-w:180px; --toc-left:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#131518; --bg-soft:#1a1c20; --card:#191c20;
+    --text:#e9eae6; --text-2:#a9ada6; --text-3:#7e827c;
+    --line:#272a2f; --line-strong:#3a3e44;
+    --accent:#79b4dd; --accent-soft:#152b3a;
+    --code-bg:#1f2226; --row-hover:#1e2126; --grid:rgba(233,234,230,.055);
+    --warn-bg:#2a2519; --warn-line:#4a3f24; --warn-text:#d9bd7e;
+    --danger-bg:#2b1c1b; --danger-line:#4d2d2b; --danger-text:#e6a9a2;
+    --ok-bg:#15261c; --ok-line:#2d4a38; --ok-text:#9ed4b5;
+    --f-blue-f:#12283c; --f-blue-s:#4a8cc7; --f-blue-t:#b5d4f4;
+    --f-amber-f:#2a2114; --f-amber-s:#c08a2e; --f-amber-t:#f0cf94;
+    --f-gray-f:#24241f; --f-gray-s:#7a776d; --f-gray-t:#d3d1c7;
+    --f-red-f:#2b1c1b; --f-red-s:#d9706e; --f-red-t:#f3b3ae;
+    --sh-1:0 1px 2px rgba(0,0,0,.4); --sh-2:0 2px 14px -4px rgba(0,0,0,.6);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  font-size:16.5px;line-height:1.78;-webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:1px;background:var(--line);z-index:98;pointer-events:none}
+.progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:99;transition:width .1s linear}
+.wrap{width:100%;max-width:var(--content-w);margin:0 auto;padding:0 32px}
+header.hero{position:relative;padding:72px 0 36px;border-bottom:0}
+header.hero::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:190px;z-index:0;pointer-events:none;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;
+  -webkit-mask-image:linear-gradient(180deg,#000,transparent);
+  mask-image:linear-gradient(180deg,#000,transparent);
+}
+header.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);pointer-events:none}
+header.hero > *{position:relative;z-index:1}
+.kicker{position:relative;margin:0 0 18px;padding-left:14px;font-family:var(--font-mono);font-size:12px;line-height:1.6;letter-spacing:.16em;color:var(--accent);font-weight:600}
+.kicker::before{content:"";position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;background:var(--accent)}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.16;margin:0 0 16px;font-weight:660;letter-spacing:-.012em}
+h1:focus{outline:none}
+.sub{font-size:18px;color:var(--text-2);margin:0 0 22px;line-height:1.65}
+.statusbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11.5px;line-height:1.6;letter-spacing:.04em;padding:4px 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);color:var(--text-2);background:var(--bg-soft)}
+.pill::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--text-3)}
+.pill.warn{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn-text)}
+.pill.warn::before{background:var(--f-amber-s)}
+.pill.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-text)}
+.pill.ok::before{background:var(--ok-text)}
+.meta{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.02em;color:var(--text-3);margin:0}
+nav.toc{margin:28px 0 12px;padding:2px 0 2px 18px;background:none;border:0;border-left:1px solid var(--line-strong);border-radius:0}
+nav.toc .toc-label{margin:0 0 8px;font-family:var(--font-mono);font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--text-3)}
+nav.toc ol{list-style:none;margin:0;padding-left:0;font-size:14.5px;line-height:1.5;color:var(--text-2)}
+nav.toc li{list-style:none}
+nav.toc a{display:block;min-height:40px;padding:9px 0;color:var(--text-2);text-decoration:none;transition:color .15s ease}
+nav.toc a:hover{color:var(--accent)}
+@media (min-width:700px){
+  html[data-toc="inline"] nav.toc ol{columns:2;column-gap:32px}
+  html[data-toc="inline"] nav.toc li{break-inside:avoid}
+}
+
+html[data-toc="float"] nav.toc{position:fixed;top:50%;transform:translateY(-50%);left:var(--toc-left);width:var(--toc-w);margin:0;padding:0;background:none;border:0;border-radius:0;max-height:calc(100vh - 112px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+html[data-toc="float"] nav.toc .toc-label{margin:0 0 10px;padding-left:13px;letter-spacing:.16em}
+html[data-toc="float"] nav.toc ol{margin:0;padding:0;line-height:1.5;counter-reset:toc}
+html[data-toc="float"] nav.toc li{counter-increment:toc;margin:0}
+html[data-toc="float"] nav.toc a{position:relative;display:block;min-height:0;padding:6px 0 6px 25px;border-left:2px solid var(--line);font-size:13px;line-height:1.55;color:var(--text-2)}
+html[data-toc="float"] nav.toc a::before{content:counter(toc,decimal-leading-zero);position:absolute;left:8px;top:6px;font-family:var(--font-mono);font-size:11px;line-height:1.55;letter-spacing:0;color:var(--text-3);opacity:.65}
+html[data-toc="float"] nav.toc a:hover{color:var(--text);border-left-color:var(--line-strong)}
+html[data-toc="float"] nav.toc li.active a{color:var(--accent);border-left-color:var(--accent);font-weight:600;background:linear-gradient(90deg,var(--accent-soft),transparent 72%)}
+html[data-toc="float"] nav.toc li.active a::before{color:var(--accent);opacity:1}
+html[data-toc="float"] main{padding-top:44px}
+
+.width-ctl{position:fixed;top:14px;right:16px;z-index:30;display:flex;align-items:center;gap:2px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:var(--sh-1);opacity:.62;transition:opacity .18s ease}
+.width-ctl:hover,.width-ctl:focus-within{opacity:1}
+.width-ctl span{padding:0 6px 0 4px;font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;color:var(--text-3)}
+.width-ctl button{font:inherit;font-size:12.5px;line-height:1.4;padding:4px 9px;background:none;border:none;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer;transition:color .15s ease,background .15s ease,box-shadow .15s ease}
+.width-ctl button:hover{background:var(--bg-soft);color:var(--text)}
+.width-ctl button[aria-pressed="true"]{background:transparent;color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
+main{padding:8px 0 60px}
+section,h2{scroll-margin-top:32px}
+h2{position:relative;font-size:25px;line-height:1.35;margin:64px 0 20px;font-weight:640;letter-spacing:-.008em;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h2::before{content:"";display:block;height:1px;margin-bottom:10px;background:linear-gradient(90deg,var(--line-strong),transparent)}
+h2::after{content:"";position:absolute;left:0;bottom:-6px;width:44px;height:2px;background:var(--accent)}
+h3{font-size:16.5px;line-height:1.5;margin:30px 0 10px;font-weight:620;padding-left:11px;border-left:2px solid var(--line-strong)}
+p{margin:0 0 20px}
+.lead{font-size:17.5px;line-height:1.8}
+::selection{background:var(--accent-soft);color:var(--text)}
+code{font-family:var(--font-mono);font-size:.88em;background:transparent;border:1px solid var(--line);padding:1px 5px;border-radius:var(--r-sm);color:var(--text)}
+strong{font-weight:600}
+em{font-style:normal;color:var(--accent);font-weight:600}
+figure{position:relative;margin:28px 0;padding:22px 22px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden;transition:border-color .15s ease,box-shadow .15s ease}
+figure::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;background-clip:padding-box;opacity:.55}
+figure > *{position:relative;z-index:1}
+figure svg{display:block;width:100%;height:auto}
+figcaption{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--text-3);text-align:left;line-height:1.6}
+figure.lb-on{cursor:zoom-in}
+figure.lb-on:hover{border-color:var(--line-strong);box-shadow:var(--sh-2)}
+figure.lb-on:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+figure.lb-on::after{content:"⤢";position:absolute;top:10px;right:12px;z-index:2;font-size:13px;line-height:1;color:var(--text-3);opacity:0;transition:opacity .15s ease;pointer-events:none}
+figure.lb-on:hover::after,figure.lb-on:focus-visible::after{opacity:.85}
+dialog.lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,rgba(34,38,46,.9),rgba(6,8,11,.97));color:#eef2f6;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+dialog.lightbox::backdrop{background:rgba(3,5,8,.45)}
+.lb-shell{position:relative;height:100%}
+.lb-stage{position:absolute;inset:0;overflow:hidden;overscroll-behavior:contain;cursor:grab;touch-action:none;user-select:none}
+.lb-stage.is-dragging{cursor:grabbing}
+.lb-stage:focus-visible{outline:2px solid rgba(255,255,255,.32);outline-offset:-3px}
+.lb-stage svg{position:absolute;left:50%;top:50%;width:680px;height:auto;max-width:none;margin:0;transform-origin:center;will-change:transform;background:var(--bg);border-radius:4px;box-shadow:0 26px 72px rgba(0,0,0,.68),0 4px 18px rgba(0,0,0,.45);pointer-events:none;user-select:none}
+.lb-stage svg text{font-family:inherit}
+.lb-stage svg text.m{font-family:var(--font-mono)}
+.lb-header{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;pointer-events:none}
+.lb-title{max-width:min(58vw,620px);padding:9px 14px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(18,21,26,.55);color:#dfe6ee;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.38);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.lb-close{pointer-events:auto;display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(24,27,33,.88);color:#e8edf3;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);transition:background .18s ease,transform .18s ease,border-color .18s ease}
+.lb-close svg{width:20px;height:20px}
+.lb-close:hover{background:rgba(52,57,66,.96);border-color:rgba(255,255,255,.28);transform:translateY(-1px)}
+.lb-hint{position:absolute;z-index:2;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 13px;border-radius:999px;background:rgba(16,19,24,.6);color:rgba(226,233,241,.66);font-size:11px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.lb-hint.is-visible{opacity:1}
+.lb-toolbar{position:absolute;z-index:3;left:50%;bottom:26px;transform:translateX(-50%);pointer-events:none}
+.lb-tools{display:flex;align-items:center;gap:2px;pointer-events:auto;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(20,23,28,.9);box-shadow:0 14px 40px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lb-tools button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:#d9e0e8;cursor:pointer;transition:background .16s ease,color .16s ease,transform .16s ease}
+.lb-tools button svg{width:19px;height:19px}
+.lb-tools button:hover{background:rgba(255,255,255,.13);color:#fff;transform:translateY(-1px)}
+.lb-tools button:active{transform:translateY(0) scale(.94)}
+.lb-tools button:focus-visible{outline:2px solid rgba(160,200,255,.8);outline-offset:3px}
+.lb-divider{width:1px;height:20px;margin:0 5px;background:rgba(255,255,255,.14)}
+.lb-level{min-width:52px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:#e4eaf1;letter-spacing:.02em;user-select:none}
+@media (prefers-reduced-motion:reduce){.lb-close,.lb-tools button,.lb-hint{transition:none}}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:22px 0;font-size:14.5px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-1);overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-weight:600;font-size:12px;line-height:1.5;color:var(--text-3);letter-spacing:.08em;background:var(--bg-soft);padding:10px 14px;border-bottom:1px solid var(--line-strong)}
+td:first-child{font-weight:600;color:var(--text)}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--row-hover)}
+tbody tr:hover td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+table code{font-size:12.5px}
+pre{margin:22px 0;padding:14px 16px;background:var(--code-bg);border:1px solid var(--line);border-radius:var(--r-md);overflow-x:auto;font-family:var(--font-mono);font-size:13px;line-height:1.72;tab-size:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+pre code{background:none;border:0;padding:0;font-size:inherit;border-radius:0}
+pre.term{background:var(--bg-soft);border-left:3px solid var(--line-strong);font-size:13px;line-height:1.85;white-space:pre-wrap}
+pre.term b{color:var(--ok-text);font-weight:500}
+pre.term i{color:var(--danger-text);font-style:normal}
+pre.term u{color:var(--warn-text);text-decoration:none}
+@media (prefers-color-scheme: dark){
+  pre{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+}
+.callout{margin:26px 0;padding:16px 20px;background:var(--bg-soft);border:1px solid var(--line);border-left:3px solid var(--warn-line);border-radius:4px 8px 8px 4px;font-size:14.8px;line-height:1.75;color:var(--text)}
+.callout p:last-child{margin-bottom:0}
+.callout strong{color:inherit}
+.callout>strong:first-child{color:var(--warn-text)}
+.callout.danger{background:var(--bg-soft);border-left-color:var(--danger-line);color:var(--text)}
+.callout.danger>strong:first-child{color:var(--danger-text)}
+.callout.ok{background:var(--bg-soft);border-left-color:var(--ok-line);color:var(--text)}
+.callout.ok>strong:first-child{color:var(--ok-text)}
+ul.plain{margin:0 0 20px;padding-left:22px}
+ul.plain li{margin-bottom:10px}
+ol.steps{margin:0 0 20px;padding-left:24px}
+ol.steps li{margin-bottom:14px;padding-left:4px}
+ol.steps li::marker{font-family:var(--font-mono);color:var(--accent);font-size:.92em}
+footer{position:relative;border-top:1px solid var(--line-strong);padding:32px 0 88px;font-size:12.5px;color:var(--text-3);line-height:1.8}
+footer p{margin:0 0 12px}
+footer p:last-child{margin-bottom:0}
+
+/* 回到顶部：图纸化的方形浮钮，随滚动迟滞显隐 */
+.to-top{position:fixed;right:24px;bottom:24px;z-index:40;width:44px;height:44px;display:grid;place-items:center;padding:0;background:var(--card);color:var(--text-2);border:1px solid var(--line-strong);border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.10);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s,color .15s ease,border-color .15s ease,background .15s ease}
+.to-top.is-visible{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.to-top:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
+.to-top:active{transform:scale(.96)}
+.to-top svg{display:block;width:20px;height:20px}
+@media (prefers-color-scheme: dark){
+  .to-top{box-shadow:0 6px 20px rgba(0,0,0,.5)}
+}
+:where(a,button,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm)}
+:focus:not(:focus-visible){outline:none}
+@media (pointer:coarse){
+  .width-ctl button{min-width:40px;min-height:40px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .to-top,nav.toc a,.width-ctl button{transition:none}
+}
+@media (max-width:1024px){
+  th,td{padding:10px 11px}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  header.hero{padding:64px 0 28px}
+  figure{padding:14px 14px 12px;margin:22px -8px}
+  table{font-size:13.5px}
+  th,td{padding:9px 10px;overflow-wrap:anywhere}
+  td:first-child code{white-space:normal}
+  pre{font-size:12px}
+  .width-ctl{top:10px;right:10px;padding:3px;gap:0}
+  .width-ctl span{display:none}
+  .to-top{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  section,h2{scroll-margin-top:20px}
+  nav.toc a{min-height:44px;padding:11px 0 11px 14px}
+  footer{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .lb-header{padding:12px}
+  .lb-title{max-width:52vw;font-size:11px}
+  .lb-toolbar{bottom:16px}
+  .lb-tools button{width:34px;height:34px}
+  .lb-hint{bottom:74px}
+}
+@media print{
+  .progress,.width-ctl,.to-top,nav.toc,dialog.lightbox{display:none!important}
+  html[data-toc="float"] main{padding-top:0}
+  html[data-toc="float"] nav.toc{display:none!important}
+  header.hero::before,figure::before,body::before{display:none!important}
+  .wrap{max-width:none;padding:0}
+  thead{display:table-header-group}
+  tr,figure,pre,.callout{break-inside:avoid}
+  pre{white-space:pre-wrap;overflow:visible}
+  figure,table{box-shadow:none}
+  body{font-size:11pt}
+}
+
+/* 图例与等宽注解（沿用模板既有图表变量，不新增配色） */
+figure .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-start;margin-top:12px;font-size:12.5px;color:var(--text-3)}
+figure .legend span{display:inline-flex;align-items:center;gap:6px}
+figure .legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+figure .legend i.gray{background:var(--f-gray-s)}
+figure .legend i.blue{background:var(--f-blue-s)}
+figure .legend i.amber{background:var(--f-amber-s)}
+figure .legend i.red{background:var(--f-red-s)}
+figure svg text.m{font-family:var(--font-mono)}
+td code, th code{overflow-wrap:anywhere}
+td:first-child code{white-space:nowrap}
+@media (max-width:760px){ th,td{padding:9px 9px} }
+
+/* ── 代码块：macOS 窗口外壳 + 离线语法高亮（零外链；只新增变量与规则） ── */
+:root{
+  --syn-keyword:#1b5578; --syn-string:#7a4a12; --syn-number:#3d6a44;
+  --syn-function:#8a3d2b; --syn-type:#7b3f5e; --syn-comment:#696c62; --syn-punct:#55574f;
+  --code-bar:#eceae2; --code-bar-line:#dedbd1;
+  --tl-red:#ff5f57; --tl-yellow:#febc2e; --tl-green:#28c840;
+  --cw-r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --syn-keyword:#7fb4dd; --syn-string:#d6a97a; --syn-number:#93c493;
+    --syn-function:#e5a794; --syn-type:#dba6c2; --syn-comment:#8b8f88; --syn-punct:#a9ada6;
+    --code-bar:#1b1e22; --code-bar-line:#2a2e33;
+    --tl-red:#f2564d; --tl-yellow:#f0b429; --tl-green:#2eb84a;
+  }
+  .cw-dots i{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+}
+.tok-k{color:var(--syn-keyword)}
+.tok-s{color:var(--syn-string)}
+.tok-n{color:var(--syn-number)}
+.tok-f{color:var(--syn-function)}
+.tok-t{color:var(--syn-type)}
+.tok-c{color:var(--syn-comment)}
+.tok-o{color:var(--syn-punct)}
+.tok-k,.tok-t{font-weight:600}
+.code-win{position:relative;margin:22px 0;border:1px solid var(--line);border-radius:var(--cw-r);background:var(--code-bg);box-shadow:var(--sh-1);overflow:hidden}
+.cw-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-height:36px;padding:6px 8px 6px 12px;background:var(--code-bar);border-bottom:1px solid var(--code-bar-line);user-select:none;-webkit-user-select:none}
+.cw-dots{display:inline-flex;align-items:center;gap:8px;flex:none}
+.cw-dots i{display:block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(28,28,26,.10)}
+.cw-dots i:nth-child(1){background:var(--tl-red)}
+.cw-dots i:nth-child(2){background:var(--tl-yellow)}
+.cw-dots i:nth-child(3){background:var(--tl-green)}
+.cw-lang{font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.10em;text-transform:uppercase;color:var(--text-2);margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-copy{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;min-width:56px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-3);font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.02em;white-space:nowrap;cursor:pointer;opacity:.72;-webkit-appearance:none;appearance:none;transition:opacity .15s ease,color .15s ease,background .15s ease,border-color .15s ease}
+.cw-copy::before{content:"";position:absolute;inset:-6px}
+.cw-copy:hover,.cw-copy:focus-visible{opacity:1;color:var(--accent);background:var(--bg-soft);border-color:var(--line)}
+.cw-copy[hidden]{display:none}
+.cw-copy[data-state="ok"]{color:var(--syn-number);opacity:1}
+.cw-copy[data-state="err"]{color:var(--danger-text);opacity:1}
+.cw-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.code-win pre{margin:0;padding:14px 16px 15px;border:0;border-radius:0;box-shadow:none;background:var(--code-bg);overflow-x:auto;overscroll-behavior-x:contain;font-size:13px;line-height:1.72;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.code-win pre code{background:transparent;border:0;padding:0;border-radius:0;font-size:inherit;color:var(--text)}
+.code-win pre:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (pointer:coarse){
+  .cw-copy{min-height:40px;min-width:60px}
+}
+@media (max-width:600px){
+  .code-win{margin:18px -8px}
+  .cw-bar{min-height:44px;padding:8px 8px 8px 10px}
+  .cw-dots i{width:12px;height:12px}
+  .cw-lang{font-size:11px;letter-spacing:.06em}
+  .cw-copy{min-height:40px;min-width:60px}
+  .code-win pre{padding:12px 12px 13px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cw-copy{transition:none}
+}
+@media print{
+  .code-win{border:1px solid #999;background:#fff;box-shadow:none;margin:14px 0;break-inside:avoid}
+  .cw-bar{background:none;border-bottom:1px solid #999;min-height:0;padding:0 0 4px}
+  .cw-dots,.cw-copy,.cw-status{display:none!important}
+  .cw-lang{color:#000;font-size:11px}
+  .code-win pre{white-space:pre-wrap;overflow:visible;font-size:9.5pt;line-height:1.6;color:#1a1a1a;background:#fff;padding:0 0 6px}
+  .code-win .tok-k,.code-win .tok-s,.code-win .tok-n,.code-win .tok-f,.code-win .tok-t,.code-win .tok-o{color:#1a1a1a!important}
+  .code-win .tok-c{color:#555!important}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="bar"></div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs></svg>
+
+<div class="width-ctl" role="group" aria-label="页面宽度">
+  <span>宽度</span>
+  <button type="button" data-w="720">窄</button>
+  <button type="button" data-w="780">标准</button>
+  <button type="button" data-w="980">宽</button>
+  <button type="button" data-w="max">满宽</button>
+</div>
+
+<div class="wrap">
+<header class="hero">
+  <p class="kicker">技术方案 · OrbiReach / 设备交互</p>
+  <h1 tabindex="-1">OrbiReach 跨平台设备交互模式图解</h1>
+  <p class="sub">一份图解讲清电脑、手机、服务端之间如何发现、连接、授权、传输和结束会话。</p>
+  <div class="statusbar">
+    <span class="pill ok">本机回归已验证</span>
+    <span class="pill warn">实际设备互联待验</span>
+    <span class="pill">功能冻结 · 仅设计梳理</span>
+  </div>
+  <p class="meta">2026-12-31 · 约 12 分钟</p>
+</header>
+
+<nav class="toc" id="toc" aria-labelledby="toc-label">
+  <p class="toc-label" id="toc-label">目录</p>
+  <ol>
+    <li><a href="#overview">一、全局交互总览</a></li>
+    <li><a href="#roles">二、四种设备交互模式</a></li>
+    <li><a href="#devices">三、账号与多设备关系</a></li>
+    <li><a href="#sequence">四、连接、配对与观看时序</a></li>
+    <li><a href="#network">五、LAN、VPN、公网与中继</a></li>
+    <li><a href="#media">六、双向数据与权限边界</a></li>
+    <li><a href="#lifecycle">七、会话状态与异常处理</a></li>
+    <li><a href="#arch">八、代码分层与职责映射</a></li>
+    <li><a href="#accept">九、当前进度及验收</a></li>
+  </ol>
+</nav>
+
+<main>
+<!-- 代码块写作：<pre data-lang="javascript"><code>…</code></pre>，模板脚本会自动包成 .code-win 并离线高亮 + 给复制按钮；
+     终端输出、检查矩阵用 <pre class="term">（永不包装）。不要手写 .code-win、span.tok-* 或行号。 -->
+<section id="overview">
+<h2>一、全局交互总览</h2>
+<p><strong>核心原则：同一个 APP，不同设备角色；一次授权，一个独立会话。</strong> 设备既可以是主控端，也可以是被控端，但能否共享画面、接受控制由平台能力及本次授权决定。服务器负责协调，而不是替用户决定是否共享。</p><figure><svg viewBox="0 0 680 470" width="100%" role="img" aria-label="OrbiReach 设备交互总览"><title>OrbiReach 设备交互总览</title><desc>控制面处理身份和会话许可，数据面负责传播内容；任何媒体与控制均须有明确授权。</desc><rect x="40" y="20" width="246" height="94" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">A · 主控端 APP</text><text x="52" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">Windows / Android 等</text><text x="52" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">选择设备、发起请求、显示状态</text><text x="52" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：显示可理解的原因</text><rect x="394" y="20" width="246" height="94" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="406" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">B · 被控端 APP</text><text x="406" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">Windows / Android 等</text><text x="406" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">显示请求、本人授权、随时停止</text><text x="406" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：不启动共享</text><line x1="146" y1="115" x2="146" y2="166" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="534" y1="115" x2="534" y2="166" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="100" y="145" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">认证/请求</text><text x="580" y="145" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">确认/状态</text><line x1="184" y1="166" x2="184" y2="115" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="498" y1="166" x2="498" y2="115" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="168" width="600" height="96" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="189" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">控制面 · 信令与授权</text><text x="52" y="208" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">当前：Go signaling-server，认证目录、配对、会话授权</text><text x="52" y="225" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">目标：独立账号服务、设备在线状态、协商连接路径</text><text x="52" y="242" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">拒绝或过期 → 不允许新建/继续会话</text><rect x="40" y="304" width="600" height="120" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="325" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">数据面 · 设备间媒体与可选控制（目标）</text><text x="52" y="344" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">B → A：经授权的画面 / 音频（现阶段仅合成画面验证）</text><text x="52" y="361" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">A → B：经独立确认的操作指令（尚未开放）</text><text x="52" y="378" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">优先直达；无法直达时由合规中继转发（皆为目标）</text><text x="52" y="395" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">授权结束：双端停止，不继续发送或接收</text><line x1="165" y1="265" x2="165" y2="302" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><line x1="517" y1="265" x2="517" y2="302" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="340" y="287" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">授权后才启动数据面</text><text x="40" y="451" fill="var(--text-3)" font-size="11" font-weight="400" text-anchor="start">现阶段并非完整的跨公网远程控制产品；图中目标路径不能视为已交付。</text></svg><div class="legend"><span><i class="gray"></i>结构</span><span><i class="blue"></i>主要交互</span><span><i class="amber"></i>目标/待验证</span><span><i class="red"></i>拒绝/终止</span></div><figcaption>图 1：控制面处理身份和会话许可，数据面负责传播内容；任何媒体与控制均须有明确授权。</figcaption></figure><ul class="plain"><li><strong>不用关心底层：</strong> 普通用户只见设备码、设备列表、连接/接受/拒绝、结束；管理员配置与诊断不出现在主流程。</li><li><strong>现状：</strong> Windows 原生界面、Go 认证目录与逐次观看、Rust 共享规则已有真实本机回归；Android 候选已构建，Honor 真机新包互联未验收。</li><li><strong>目标：</strong> 完成等价重构后逐步恢复端到端功能；本文是交互设计，不代表功能解冻。</li></ul>
+</section>
+
+<section id="roles">
+<h2>二、四种设备交互模式</h2>
+<figure><svg viewBox="0 0 680 340" width="100%" role="img" aria-label="四种设备组合"><title>四种设备组合</title><desc>四种组合共享一套会话逻辑，但不同操作系统提供的被控能力并不相同。</desc><rect x="40" y="20" width="290" height="132" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="41" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">① 电脑 → 电脑</text><text x="52" y="60" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">主控：桌面 APP</text><text x="52" y="77" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">被控：桌面 APP</text><text x="52" y="94" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">已有：合成观看回归</text><line x1="64" y1="126" x2="306" y2="126" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="185" y="118" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">主控发起；被控确认</text><rect x="350" y="20" width="290" height="132" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="362" y="41" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">② 手机 → 电脑</text><text x="362" y="60" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">主控：移动 APP</text><text x="362" y="77" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">被控：桌面 APP</text><text x="362" y="94" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">首要真机验收方向</text><line x1="374" y1="126" x2="616" y2="126" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="495" y="118" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">主控发起；被控确认</text><rect x="40" y="178" width="290" height="132" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="199" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">③ 电脑 → 手机</text><text x="52" y="218" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">主控：桌面 APP</text><text x="52" y="235" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">被控：移动 APP</text><text x="52" y="252" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">受平台共享授权限制</text><line x1="64" y1="284" x2="306" y2="284" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="185" y="276" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">主控发起；被控确认</text><rect x="350" y="178" width="290" height="132" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="362" y="199" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">④ 手机 → 手机</text><text x="362" y="218" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">主控：移动 APP</text><text x="362" y="235" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">被控：移动 APP</text><text x="362" y="252" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">待双端能力验证</text><line x1="374" y1="284" x2="616" y2="284" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="495" y="276" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">主控发起；被控确认</text></svg><div class="legend"><span><i class="blue"></i>已有本机验证</span><span><i class="amber"></i>待真机或后续开发</span></div><figcaption>图 2：四种组合共享一套会话逻辑，但不同操作系统提供的被控能力并不相同。</figcaption></figure><table><thead><tr><th>主控端</th><th>被控端</th><th>产品目标</th><th>当前验证</th></tr></thead><tbody><tr><td>电脑</td><td>电脑</td><td>观看、授权后的操作</td><td>Windows 双窗口合成观看，非两台实机</td></tr><tr><td>手机</td><td>电脑</td><td>先观看，后续独立控制权限</td><td>Android 目录候选；Honor 真机待验</td></tr><tr><td>电脑</td><td>手机</td><td>先观看；操作取决于系统能力</td><td>Android 被控端采集与操作均未实现</td></tr><tr><td>手机</td><td>手机</td><td>按目标系统能力主动协助</td><td>未实现双手机会话</td></tr></tbody></table><h3>平台边界</h3><table><thead><tr><th>平台</th><th>客户端目标</th><th>注意事项</th></tr></thead><tbody><tr><td>Windows</td><td>主控与被控</td><td>现有 WinForms 壳；真实屏幕、控制未交付</td></tr><tr><td>macOS / Linux</td><td>主控与被控</td><td>原生系统授权与平台适配，尚未实现</td></tr><tr><td>Android / 兼容 APK 的 HarmonyOS</td><td>主控与授权共享</td><td>Honor V9 是 API 28 验收对象；不能据此推断所有 HarmonyOS</td></tr><tr><td>iOS / iPadOS</td><td>主控、系统允许的屏幕共享</td><td>不承诺第三方系统级反向操控；原生端未实现</td></tr></tbody></table>
+</section>
+
+<section id="devices">
+<h2>三、账号与多设备关系</h2>
+<p>产品最终应支持同一账户管理多台设备，以及以设备码临时请求另一台设备。<strong>登录、设备归属、配对、逐次会话是四件事</strong>，不能因登录同一帐号就自动获得远程控制授权。</p><figure><svg viewBox="0 0 680 470" width="100%" role="img" aria-label="账号设备管理模型"><title>账号设备管理模型</title><desc>用户账户用于组织设备，设备身份用于辨识设备；一台手机的许可不能转移给另一台设备。</desc><rect x="190" y="20" width="300" height="92" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="202" y="41" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">① 用户账户（目标）</text><text x="202" y="60" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">账号身份、设备归属与设备列表</text><text x="202" y="77" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">服务端 api-server 尚未实现</text><text x="202" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：禁止读取他人设备</text><path d="M340 113 V136 H135 V166" fill="none" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><path d="M340 113 V166" fill="none" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><path d="M340 136 H545 V166" fill="none" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="168" width="188" height="98" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="189" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">② 家中电脑</text><text x="52" y="208" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">本设备独立身份</text><text x="52" y="225" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">昵称、在线状态</text><text x="52" y="242" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：离线不可连接</text><rect x="246" y="168" width="188" height="98" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="258" y="189" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">③ 手机</text><text x="258" y="208" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">本设备独立身份</text><text x="258" y="225" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">前台、能力标记</text><text x="258" y="242" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：身份不匹配</text><rect x="452" y="168" width="188" height="98" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="464" y="189" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">④ 笔记本 / 平板</text><text x="464" y="208" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">另一独立身份</text><text x="464" y="225" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">各自授权与会话</text><text x="464" y="242" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：撤销后停止</text><line x1="340" y1="267" x2="340" y2="300" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="302" width="600" height="118" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="323" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">⑤ 选择设备 → 配对 → 本次许可</text><text x="52" y="342" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">现有：设备码为查找入口，身份和配对由 Go 权威判断</text><text x="52" y="359" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">首次配对：两端核对同一确认码并独立确认</text><text x="52" y="376" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">每次会话：再次显示本次请求范围；拒绝则结束</text><text x="52" y="393" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">配对 / 账号归属均不等于自动观看或控制</text><text x="40" y="448" fill="var(--text-3)" font-size="11" font-weight="400" text-anchor="start">可撤销设备、解绑后结束会话；真正的账号登录及云设备列表仍属目标。</text></svg><div class="legend"><span><i class="gray"></i>结构</span><span><i class="blue"></i>主要交互</span><span><i class="amber"></i>目标/待验证</span><span><i class="red"></i>拒绝/终止</span></div><figcaption>图 3：用户账户用于组织设备，设备身份用于辨识设备；一台手机的许可不能转移给另一台设备。</figcaption></figure><ul class="plain"><li><strong>本机设备：</strong> 安装时生成独立身份；界面以设备名、9 位设备码（已有）表示，完整身份校验内部完成。</li><li><strong>我的设备（目标）：</strong> 同账号设备列表显示在线/离线与可用能力，新增设备需单独登记；当前仍为设备身份登录，不是云账号登录。</li><li><strong>临时远程协助：</strong> 输入对方提供的设备码，仅定位对端。首次互配时核对 12 位配对比较码，双方明确确认；随后仍需单次观看许可。</li><li><strong>撤销：</strong> 设备被撤销、账号退出或本次会话关闭时，清理其权限和连接；其他独立合法会话按各自状态处理。</li></ul>
+</section>
+
+<section id="sequence">
+<h2>四、连接、配对与观看时序</h2>
+<p>以下为统一交互时序，选用手机看电脑举例。认证、互配、逐次观看的边界来自现有实现；手机端实际观看仍待完成。普通用户不会看到证书与信令细节。</p><figure><svg viewBox="0 0 680 616" width="100%" role="img" aria-label="首次设备互配及逐次观看时序"><title>首次设备互配及逐次观看时序</title><desc>连接成功不是“输完设备码”这一刻；双方必须经过明确配对与独立的本次观看授权。</desc><rect x="40" y="18" width="176" height="58" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="39" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">手机／主控端 A</text><text x="52" y="58" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">状态独立</text><line x1="128" y1="77" x2="128" y2="576" stroke="var(--f-gray-s)" stroke-dasharray="4 4"/><rect x="252" y="18" width="176" height="58" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="264" y="39" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">Go 信令与授权</text><text x="264" y="58" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">状态独立</text><line x1="340" y1="77" x2="340" y2="576" stroke="var(--f-gray-s)" stroke-dasharray="4 4"/><rect x="464" y="18" width="176" height="58" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="476" y="39" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">电脑／被控端 B</text><text x="476" y="58" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">状态独立</text><line x1="552" y1="77" x2="552" y2="576" stroke="var(--f-gray-s)" stroke-dasharray="4 4"/><text x="234" y="102" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">① 认证设备身份</text><line x1="128" y1="110" x2="340" y2="110" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="446" y="136" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">① 认证设备身份</text><line x1="552" y1="144" x2="340" y2="144" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="174" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">② 查询设备码</text><line x1="128" y1="182" x2="340" y2="182" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="207" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">对端名称 / 可用状态</text><line x1="340" y1="215" x2="128" y2="215" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="245" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">③ 首次配对请求</text><line x1="128" y1="253" x2="340" y2="253" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="446" y="276" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">显示配对核对</text><line x1="340" y1="284" x2="552" y2="284" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="314" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">④ A 明确确认</text><line x1="128" y1="322" x2="340" y2="322" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="446" y="347" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">④ B 明确确认</text><line x1="552" y1="355" x2="340" y2="355" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="385" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">⑤ 本次观看请求</text><line x1="128" y1="393" x2="340" y2="393" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="446" y="417" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">展示范围 / 申请者</text><line x1="340" y1="425" x2="552" y2="425" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="446" y="455" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">⑥ 接受或拒绝</text><line x1="552" y1="463" x2="340" y2="463" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="234" y="488" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">⑦ 接受后返回有效会话</text><line x1="340" y1="496" x2="128" y2="496" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="340" y="527" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="middle">⑧ 经同意的画面（目标：真机；已有合成测试）</text><line x1="552" y1="535" x2="128" y2="535" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="234" y="560" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="middle">⑨ 结束 / 取消</text><line x1="128" y1="568" x2="340" y2="568" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><text x="40" y="603" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">任何一方拒绝、身份异常、超时或主动断开：不建立或立即结束本次会话。</text></svg><div class="legend"><span><i class="gray"></i>设备/服务与时间轴</span><span><i class="blue"></i>控制面逻辑</span><span><i class="amber"></i>实际设备媒体待验证</span><span><i class="red"></i>失败关闭</span></div><figcaption>图 4：连接成功不是“输完设备码”这一刻；双方必须经过明确配对与独立的本次观看授权。</figcaption></figure><h3>主控端看到什么 / 被控端看到什么</h3><table><thead><tr><th>步骤</th><th>手机主控端</th><th>电脑被控端</th></tr></thead><tbody><tr><td>找设备</td><td>选择电脑或输入设备码</td><td>保持在线，显示自身设备码</td></tr><tr><td>首次配对</td><td>确认对方设备与比较码</td><td>显示相同核对码，明确接受或拒绝</td></tr><tr><td>申请观看</td><td>显示等待对方确认</td><td>显示请求者与本次共享范围</td></tr><tr><td>通过</td><td>显示画面及结束按钮（目标）</td><td>持续显示共享状态与停止按钮（目标）</td></tr><tr><td>失败/结束</td><td>清晰提示，返回连接首页</td><td>停止资源，清除该会话状态</td></tr></tbody></table>
+</section>
+
+<section id="network">
+<h2>五、LAN、VPN、公网与中继</h2>
+<figure><svg viewBox="0 0 680 579" width="100%" role="img" aria-label="网络路径选取概念图"><title>网络路径选取概念图</title><desc>用户无需手工填写 IP 和网络模式；应用仅在已授权的可达路径内择优连接，当前只有 LAN 候选。</desc><rect x="40" y="16" width="600" height="74" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="37" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">统一连接入口 · 目标体验</text><text x="52" y="56" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">选设备 → 点击连接；自动选择允许且可用的连接方式</text><text x="52" y="73" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">网络可达并不代表获得授权；失败时停止并提示</text><line x1="340" y1="91" x2="340" y2="120" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="122" width="600" height="84" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="143" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">① 局域网 LAN（优先验证）</text><text x="52" y="162" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">设备位于可互达的网络；已配置可信本地服务</text><text x="52" y="179" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">现有：私网候选与本机回归，Honor 实际互联待验</text><text x="52" y="196" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：无法互达，提示检查网络或重试</text><line x1="340" y1="207" x2="340" y2="236" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="238" width="600" height="84" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="259" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">② VPN 私有网络（目标）</text><text x="52" y="278" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">由用户或组织已经授权的 VPN 提供网络可达性</text><text x="52" y="295" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">APP 不自动创建 VPN、不修改系统网络策略</text><text x="52" y="312" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：回到合法路径选择</text><line x1="340" y1="323" x2="340" y2="352" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="354" width="600" height="84" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="375" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">③ 公网点对点 P2P（目标）</text><text x="52" y="394" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">经信令协调可用的直连通道；数据需端到端保护</text><text x="52" y="411" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">P2P 成功则直接传输，现阶段无完整公网穿透</text><text x="52" y="428" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：允许才尝试中继</text><line x1="340" y1="439" x2="340" y2="468" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="470" width="600" height="84" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="491" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">④ 中继 Relay（目标）</text><text x="52" y="510" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">无法直连且服务可用时转发受保护的数据</text><text x="52" y="527" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">中继服务尚未部署；不可视为已开通跨公网能力</text><text x="52" y="544" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：连接未建立，显示不可达</text></svg><div class="legend"><span><i class="gray"></i>统一入口</span><span><i class="blue"></i>当前优先验证</span><span><i class="amber"></i>后续目标</span></div><figcaption>图 5：用户无需手工填写 IP 和网络模式；应用仅在已授权的可达路径内择优连接，当前只有 LAN 候选。</figcaption></figure><p>路径选择与连接策略是目标设计，不是自动突破组织网络限制。设备身份、会话许可与终止规则在所有路径上保持一致；流量转发本身不提供控制权限。</p><table><thead><tr><th>实际场景</th><th>期望路径</th><th>验证状态</th></tr></thead><tbody><tr><td>家中手机、电脑同 Wi-Fi</td><td>LAN</td><td>先完成 Honor V9 与 Windows 真机互联</td></tr><tr><td>出差，已有合法家庭/组织 VPN</td><td>VPN 可达路径</td><td>待实现与验收</td></tr><tr><td>出差，家中电脑和手机各自联网</td><td>公网直达，可用时 P2P</td><td>未交付</td></tr><tr><td>直达失败且允许中继</td><td>Relay</td><td>未部署</td></tr></tbody></table>
+</section>
+
+<section id="media">
+<h2>六、双向数据与权限边界</h2>
+<p>媒体与控制应当是两条明确分离的数据方向。设计目标为 Rust 共享业务与传输规则配合各端原生适配；不把真实屏幕采集或输入注入当作已实现。</p><figure><svg viewBox="0 0 680 521" width="100%" role="img" aria-label="双向数据与独立授权边界"><title>双向数据与独立授权边界</title><desc>画面从共享方到观看方，操作是相反方向且必须另行授权；当前仅有合成媒体证据。</desc><rect x="40" y="20" width="270" height="92" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">B · 被控端设备</text><text x="52" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">系统明确许可后共享画面</text><text x="52" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">平台采集/编码适配（待实现）</text><text x="52" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：停止共享</text><rect x="370" y="20" width="270" height="92" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="382" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">A · 主控端设备</text><text x="382" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">接收、解码并显示画面</text><text x="382" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">按授权显示观看工具条</text><text x="382" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：停止显示</text><path d="M175 113 V151 H505 V114" fill="none" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="340" y="141" fill="var(--text-2)" font-size="11" font-weight="400" text-anchor="middle">B → A  画面 / 音频（目标）</text><rect x="40" y="180" width="600" height="92" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="201" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">现有媒体验证边界</text><text x="52" y="220" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">Windows WebView2 隔离媒体适配；Go 权威会话控制</text><text x="52" y="237" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">已验证：合成视频的本机观看与失效停止</text><text x="52" y="254" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">未验证：真实手机/电脑屏幕、实际跨设备音视频</text><rect x="40" y="302" width="600" height="86" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="323" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">独立控制授权边界（未开放）</text><text x="52" y="342" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">只有被控端明确接受控制范围，才可启用操作能力</text><text x="52" y="359" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">观看许可不等于控制许可；平台不支持就不显示控制</text><text x="52" y="376" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">功能冻结：不增加真实控制能力</text><line x1="505" y1="389" x2="505" y2="428" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><text x="340" y="412" fill="var(--f-amber-t)" font-size="11" text-anchor="middle">仅当独立授权有效（尚未开放）</text><rect x="40" y="430" width="600" height="65" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="451" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">A → B · 操作方向（目标约束）</text><text x="52" y="470" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">输入只允许在明确同意且可见的合法会话范围内</text><text x="52" y="487" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">停止、撤销、过期时立即关闭相应能力</text></svg><div class="legend"><span><i class="gray"></i>本机角色</span><span><i class="blue"></i>已验证逻辑</span><span><i class="amber"></i>目标/尚未开放</span></div><figcaption>图 6：画面从共享方到观看方，操作是相反方向且必须另行授权；当前仅有合成媒体证据。</figcaption></figure><ul class="plain"><li><strong>媒体：</strong> 目标 H.264 兼容优先、硬件编解码、延迟与画质动态平衡。现在仅有平台端口和合成测试，无真实画面指标。</li><li><strong>传输：</strong> 现有 TLS/JSON 负责认证目录与信令；未来数据面独立设计，端到端保护不依赖中继的信任承诺。</li><li><strong>状态与日志：</strong> 关键阶段记录 traceId、结果类别；目标收集 RTT、帧率、编码耗时与丢包。不记录屏幕内容、密码及密钥。</li></ul>
+</section>
+
+<section id="lifecycle">
+<h2>七、会话状态与异常处理</h2>
+<figure><svg viewBox="0 0 680 456" width="100%" role="img" aria-label="会话状态转换与关闭"><title>会话状态转换与关闭</title><desc>任何不确定或失效的授权均进入不可恢复的关闭状态，而非在后台继续共享。</desc><rect x="40" y="20" width="186" height="86" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">① 空闲 / 在线</text><text x="52" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">登录有效</text><text x="52" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">等待用户主动选择</text><text x="52" y="94" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">失败：离线</text><rect x="247" y="20" width="186" height="86" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="259" y="41" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">② 等待确认</text><text x="259" y="60" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">申请唯一、不可替用</text><text x="259" y="77" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">限时等待</text><text x="259" y="94" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">拒绝：终止</text><rect x="454" y="20" width="186" height="86" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="466" y="41" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">③ 已批准</text><text x="466" y="60" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">核对当前许可</text><text x="466" y="77" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">范围与时限有效</text><text x="466" y="94" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">失效：终止</text><line x1="227" y1="63" x2="245" y2="63" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="434" y1="63" x2="452" y2="63" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><path d="M547 107 V139 H340 V173" fill="none" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="190" y="175" width="300" height="89" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="202" y="196" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">④ 观看中（现有逻辑）</text><text x="202" y="215" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">合成画面验证；实机为后续目标</text><text x="202" y="232" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">持续检查有效性与连接状态</text><text x="202" y="249" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">退出：停止媒体并释放资源</text><path d="M340 265 V308" fill="none" stroke="var(--f-red-s)" stroke-width="1.5" marker-end="url(#arw)"/><path d="M276 107 V145 H100 V353 H177" fill="none" stroke="var(--f-red-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><path d="M610 107 V353 H503" fill="none" stroke="var(--f-red-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="179" y="310" width="322" height="96" rx="9" fill="var(--f-red-f)" stroke="var(--f-red-s)" stroke-width="0.8"/><text x="191" y="331" fill="var(--f-red-t)" font-size="13" font-weight="600" text-anchor="start">⑤ 已结束 / 已拒绝</text><text x="191" y="350" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">撤销、超时、断线、用户停止等</text><text x="191" y="367" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">已终止会话不可自动恢复</text><text x="191" y="384" fill="var(--f-red-t)" font-size="11" font-weight="400" text-anchor="start">再次连接需要新的有效请求</text><text x="40" y="435" fill="var(--text-3)" font-size="11" font-weight="400" text-anchor="start">现有 Windows 共享预算：请求 90s、批准最长 30min、信令静默 5s（上限）。</text></svg><div class="legend"><span><i class="gray"></i>空闲</span><span><i class="blue"></i>正常业务状态</span><span><i class="red"></i>终止</span></div><figcaption>图 7：任何不确定或失效的授权均进入不可恢复的关闭状态，而非在后台继续共享。</figcaption></figure><p>现有上限还受双方身份登录有效期、服务端判定和实际时钟约束；表中的时间不是可用于绕过授权的保证。后续不同平台须按相同契约测试，尤其是切后台、断网、系统权限撤销、重复请求。</p><table><thead><tr><th>异常</th><th>用户提示示例</th><th>内部原则</th></tr></thead><tbody><tr><td>找不到设备</td><td>设备不在线或暂不可连接</td><td>不误认为对方已同意</td></tr><tr><td>对方拒绝</td><td>对方拒绝了本次请求</td><td>不复用许可、不隐式重试</td></tr><tr><td>超时或身份异常</td><td>连接已失效，请重新发起</td><td>清理并拒绝旧状态</td></tr><tr><td>信令中断</td><td>连接已断开</td><td>停止合成/实际媒体，不继续共享</td></tr><tr><td>平台不支持</td><td>该设备暂不支持此操作</td><td>能力协商与独立权限，禁止强行开启</td></tr></tbody></table>
+</section>
+
+<section id="arch">
+<h2>八、代码分层与职责映射</h2>
+<p>以下是当前仓库的真实分层，并标明哪些边界已接入；客户端可以更换 UI，但不能绕过授权与平台接口。</p><figure><svg viewBox="0 0 680 640" width="100%" role="img" aria-label="客户端到共享核心与服务端分层"><title>客户端到共享核心与服务端分层</title><desc>内部依赖应指向清晰接口，现有 Go 权威控制面不由客户端 Rust 规则取代；目标模块不等于实现。</desc><rect x="40" y="20" width="288" height="87" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="52" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">① Desktop</text><text x="52" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">clients/desktop · C# WinForms</text><text x="52" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">Windows 原生壳 / WebView2</text><text x="52" y="94" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">已构建；本机合成回归</text><rect x="352" y="20" width="288" height="87" rx="9" fill="var(--f-gray-f)" stroke="var(--f-gray-s)" stroke-width="0.8"/><text x="364" y="41" fill="var(--f-gray-t)" font-size="13" font-weight="600" text-anchor="start">② Mobile</text><text x="364" y="60" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">clients/android · 原生 Java</text><text x="364" y="77" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">clients/ios · 原生壳占位</text><text x="364" y="94" fill="var(--f-gray-t)" font-size="11" font-weight="400" text-anchor="start">Android 可构建；iOS 待实现</text><line x1="184" y1="108" x2="184" y2="145" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><line x1="496" y1="108" x2="496" y2="145" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="147" width="600" height="86" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="168" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">③ 统一跨语言边界 · core/ffi</text><text x="52" y="187" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">Windows C ABI；Android JNI（设备码已接入）</text><text x="52" y="204" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">Windows 会话数值预算及观察规则已接入</text><text x="52" y="221" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">不兼容版本：拒绝继续</text><line x1="340" y1="234" x2="340" y2="270" stroke="var(--f-blue-s)" stroke-width="1.5" marker-end="url(#arw)"/><rect x="40" y="272" width="290" height="94" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="293" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">④ 共享业务 · Rust</text><text x="52" y="312" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">core/protocol：设备码、校验</text><text x="52" y="329" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">core/session：纯会话规则</text><text x="52" y="346" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">实际状态仍在平台/服务端</text><rect x="350" y="272" width="290" height="94" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="362" y="293" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">⑤ 平台端口 · Rust</text><text x="362" y="312" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">transport / codec / capture / crypto</text><text x="362" y="329" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">定义替换边界，具体实现未齐</text><text x="362" y="346" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">不具备完整共享远程引擎</text><text x="340" y="393" fill="var(--text-2)" font-size="11" text-anchor="middle">独立服务边界 · 客户端经现有认证 API 访问</text><rect x="40" y="410" width="600" height="92" rx="9" fill="var(--f-blue-f)" stroke="var(--f-blue-s)" stroke-width="0.8"/><text x="52" y="431" fill="var(--f-blue-t)" font-size="13" font-weight="600" text-anchor="start">⑥ Go 信令服务 · 当前权威控制面</text><text x="52" y="450" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">server/signaling-server · 领域 / 应用 / 端口 / 适配器</text><text x="52" y="467" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">设备认证、目录、互配、逐次观看、撤销</text><text x="52" y="484" fill="var(--f-blue-t)" font-size="11" font-weight="400" text-anchor="start">外部不可用或许可失败 → 拒绝本次会话</text><line x1="340" y1="503" x2="340" y2="535" stroke="var(--f-amber-s)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arw)"/><rect x="40" y="537" width="600" height="82" rx="9" fill="var(--f-amber-f)" stroke="var(--f-amber-s)" stroke-width="0.8"/><text x="52" y="558" fill="var(--f-amber-t)" font-size="13" font-weight="600" text-anchor="start">⑦ 服务端未来边界</text><text x="52" y="577" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">server/api-server：账号、多设备目录（待实现）</text><text x="52" y="594" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">server/relay-server：Relay 服务（待实现、未部署）</text><text x="52" y="611" fill="var(--f-amber-t)" font-size="11" font-weight="400" text-anchor="start">共享协议演进与客户端兼容需独立验证</text></svg><div class="legend"><span><i class="gray"></i>客户端壳</span><span><i class="blue"></i>现有真实边界</span><span><i class="amber"></i>端口或规划</span></div><figcaption>图 8：内部依赖应指向清晰接口，现有 Go 权威控制面不由客户端 Rust 规则取代；目标模块不等于实现。</figcaption></figure><h3>代码职责对照</h3><table><thead><tr><th>交互职责</th><th>现有归属</th><th>演进原则</th></tr></thead><tbody><tr><td>呈现与操作反馈</td><td>clients/desktop、clients/android</td><td>UI 不直接处理证书/网络细节</td></tr><tr><td>设备码、会话纯规则</td><td>core/protocol、core/session、core/ffi</td><td>跨端契约与版本兼容</td></tr><tr><td>实时媒体生命周期</td><td>Windows WebView2 媒体适配与会话保护</td><td>当前保留；将来通过端口替换</td></tr><tr><td>平台身份与权威许可</td><td>平台身份适配、Go 控制面</td><td>客户端校验不替代服务端许可</td></tr><tr><td>平台数据面、云服务</td><td>core/transport 等端口、server/relay-server 与 api-server</td><td>未实现能力按独立技术方案评审</td></tr></tbody></table>
+</section>
+
+<section id="accept">
+<h2>九、当前进度及验收</h2>
+<p>这份图解与 2026-12-31 当前 v1 工作树对应；源代码基线 <code>488e8b2</code>，后续 R4/R5-A/B/C 本地未提交。以下状态均来自实际仓库文档和已有验收记录，不是本次重新运行代码测试。</p><table><thead><tr><th>阶段</th><th>验收标准</th><th>状态</th></tr></thead><tbody><tr><td>当前 R5-C</td><td>本地实验进程、有界通信、回收与诊断</td><td>52 项通过；Windows 05</td></tr><tr><td>R5-D / R6</td><td>审批窗口及其他代码职责整改，行为等价</td><td>下一步 / 待执行</td></tr><tr><td>R7 真机</td><td>Windows ↔ Honor V9（新版 APK），首次连接、互配、观看、停止</td><td>未验收；功能冻结后恢复</td></tr><tr><td>R8 多平台、跨网</td><td>逐项验证平台能力、公网与中继</td><td>冻结，未交付</td></tr></tbody></table><h3>建议真机验收路径</h3><ol class="steps"><li><strong>设备上线：</strong> 双端正确运行、展示设备身份与可达状态。</li><li><strong>发现和互配：</strong> 设备码定位、双方确认与拒绝路径可测。</li><li><strong>单次授权：</strong> 清楚展示共享范围，取消与超时绝不误开启。</li><li><strong>实际观看：</strong> 只共享获许可的非敏感测试内容，测量延迟和断开行为。</li><li><strong>退出：</strong> 双端资源释放，旧会话不能自动恢复。</li></ol><p><strong>当前产物：</strong> Windows <code>dist-v6.12.31.05-dev-lab-lifecycle.zip</code>；Android <code>dist-v6.12.30.30-dev-rust-jni.apk</code>（四 ABI 及签名已验证，未在 Honor V9 运行）。</p><h3>依据（项目内相对路径）</h3><ul class="plain"><li><strong>工程与现状：</strong> <code>docs/architecture/README.md</code>、<code>core/README.md</code>、<code>clients/android/README.md</code></li><li><strong>进展：</strong> <code>docs/superpowers/plans/current-plan.md</code></li><li><strong>体验、会话设计：</strong> <code>docs/superpowers/specs/2026-12-30-OrbiReach-user-experience-simplification.md</code>、<code>docs/superpowers/specs/2026-12-31-OrbiReach-session-observation-design.md</code></li></ul>
+</section>
+</main>
+
+<footer>
+  <p>OrbiReach / 技术方案 · 2026-12-31 · 离线单文件 · 点击图表可全屏放大。</p>
+  <p>本文件不修改 APP 功能、系统网络或设备权限。图中规划能力不代表已上线。</p>
+</footer>
+</div>
+
+<button type="button" class="to-top" id="to-top" aria-label="回到顶部" title="回到顶部">
+  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+  <div class="lb-shell">
+    <div class="lb-stage" id="lb-stage" tabindex="0" aria-label="图表查看区域：滚轮缩放、拖拽平移、双击适应窗口"></div>
+    <div class="lb-header">
+      <span class="lb-title" id="lb-title">图表</span>
+      <button class="lb-close" type="button" data-lb="close" aria-label="关闭（Esc）" title="关闭（Esc）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="lb-hint" id="lb-hint" aria-hidden="true">滚轮缩放 · 拖拽平移 · 双击适应窗口 · ← → 切换</div>
+    <div class="lb-toolbar">
+      <div class="lb-tools" role="group" aria-label="图表工具">
+        <button type="button" data-lb="prev" aria-label="上一张图" title="上一张图（←）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" data-lb="next" aria-label="下一张图" title="下一张图（→）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="out" aria-label="缩小" title="缩小（-）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6"/></svg></button>
+        <span class="lb-level" id="lb-level" aria-live="polite">100%</span>
+        <button type="button" data-lb="in" aria-label="放大" title="放大（+）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="fit" aria-label="适应窗口" title="适应窗口"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
+        <button type="button" data-lb="actual" aria-label="原始尺寸 1:1" title="原始尺寸 1:1（0）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><text x="12" y="15.2" text-anchor="middle" font-size="8" font-family="Arial,sans-serif" fill="currentColor" stroke="none">1:1</text></svg></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var bar = document.getElementById('bar');
+  var ctl = document.querySelector('.width-ctl');
+  var btns = ctl ? [].slice.call(ctl.querySelectorAll('button')) : [];
+  var KEY = 'orbireach-device-interaction-20261231';
+  var MAXW = 1320;
+  var cur = '780';
+
+  function calcContent(v){
+    if (v === 'max') return Math.min(window.innerWidth - 64, MAXW);
+    return Math.min(parseInt(v, 10) || 780, window.innerWidth - 64);
+  }
+
+  function placeToc(cw){
+    var vw = window.innerWidth, pad = vw <= 600 ? 20 : 32;
+    var textLeft = (vw - cw) / 2 + pad;
+    var gap = Math.min(56, Math.max(40, vw * 0.032));
+    var tocW = Math.min(216, Math.max(168, Math.round(vw * 0.15)));
+    tocW = Math.min(tocW, textLeft - gap - 24);
+    if (vw >= 1180 && tocW >= 168 && textLeft - gap - tocW >= 24){
+      root.dataset.toc = 'float';
+      root.style.setProperty('--toc-w', tocW + 'px');
+      root.style.setProperty('--toc-gap', Math.round(gap) + 'px');
+      root.style.setProperty('--toc-left', Math.round(textLeft - gap - tocW) + 'px');
+    } else {
+      root.dataset.toc = 'inline';
+    }
+  }
+
+  function applyWidth(v, save){
+    cur = v;
+    var cw = calcContent(v);
+    root.style.setProperty('--content-w', cw + 'px');
+    btns.forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.w === v ? 'true' : 'false');
+    });
+    placeToc(cw);
+    if (save){ try { localStorage.setItem(KEY, v); } catch(e){} }
+  }
+
+  var saved = '780';
+  try { saved = localStorage.getItem(KEY) || '780'; } catch(e){}
+  applyWidth(saved, false);
+
+  btns.forEach(function(b){
+    b.addEventListener('click', function(){ applyWidth(b.dataset.w, true); });
+  });
+
+  var toc = document.getElementById('toc');
+  var lis = toc ? [].slice.call(toc.querySelectorAll('li')) : [];
+  var h1 = document.querySelector('h1');
+  var toTop = document.getElementById('to-top');
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  if (h1 && !h1.hasAttribute('tabindex')) h1.tabIndex = -1;
+
+  function setActive(id){
+    var activeLi = null;
+    lis.forEach(function(li){
+      var a = li.querySelector('a');
+      var on = !!a && a.getAttribute('href') === '#' + id;
+      li.classList.toggle('active', on);
+      if (a){
+        if (on) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      }
+      if (on) activeLi = li;
+    });
+    // 悬浮目录：把激活项挪到容器可视区中部，避免长目录里高亮跑出视野
+    if (activeLi && toc && root.dataset.toc === 'float'){
+      var mid = activeLi.offsetTop - toc.clientHeight / 2 + activeLi.offsetHeight / 2;
+      toc.scrollTop = Math.max(0, mid);
+    }
+  }
+
+  function jumpTo(hash){
+    var sec = document.getElementById(hash.slice(1));
+    if (!sec) return false;
+    var target = sec.querySelector('h2') || sec;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    try { target.focus({preventScroll: true}); } catch(err){ target.focus(); }
+    if (target.scrollIntoView){
+      target.scrollIntoView({behavior: reduce.matches ? 'auto' : 'smooth', block: 'start'});
+    } else {
+      window.scrollTo(0, target.getBoundingClientRect().top + window.pageYOffset - 32);
+    }
+    setActive(hash.slice(1));
+    try { history.pushState(null, '', hash); } catch(err){}
+    return true;
+  }
+
+  if (toc){
+    toc.addEventListener('click', function(e){
+      var node = e.target;
+      while (node && node !== toc && node.tagName !== 'A') node = node.parentNode;
+      if (!node || node === toc) return;
+      var href = node.getAttribute('href') || '';
+      if (href.charAt(0) !== '#') return;
+      if (jumpTo(href)) e.preventDefault();
+    });
+  }
+
+  function updateBar(){
+    var max = root.scrollHeight - root.clientHeight;
+    bar.style.width = (max > 0 ? (root.scrollTop / max) * 100 : 0) + '%';
+  }
+
+  var topShown = false;
+  function updateTop(){
+    if (!toTop) return;
+    var y = window.pageYOffset || root.scrollTop || 0;
+    if (!topShown && y > 560){ topShown = true; toTop.classList.add('is-visible'); }
+    else if (topShown && y < 400){ topShown = false; toTop.classList.remove('is-visible'); }
+  }
+
+  var ticking = false;
+  function onScroll(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      updateBar();
+      updateTop();
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive: true});
+  updateBar();
+  updateTop();
+
+  if (toTop){
+    toTop.addEventListener('click', function(){
+      window.scrollTo({top: 0, behavior: reduce.matches ? 'auto' : 'smooth'});
+      if (h1){
+        try { h1.focus({preventScroll: true}); } catch(err){ h1.focus(); }
+      }
+      if (location.hash){
+        try { history.replaceState(null, '', location.pathname + location.search); } catch(err){}
+      }
+    });
+  }
+
+  var secs = [].slice.call(document.querySelectorAll('main section'));
+  if (secs.length) setActive(secs[0].id);
+  if ('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) setActive(e.target.id);
+      });
+    }, {rootMargin: '-80px 0px -66% 0px', threshold: 0});
+    secs.forEach(function(s){ io.observe(s); });
+  }
+
+  var rt;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ applyWidth(cur, false); updateBar(); updateTop(); }, 120);
+  });
+})();
+
+/* 图查看器：自动绑定每个 <figure>；滚轮缩放、拖拽平移、双击适应窗口 */
+(function(){
+  var dlg = document.getElementById('lightbox');
+  var stage = document.getElementById('lb-stage');
+  var titleEl = document.getElementById('lb-title');
+  var levelEl = document.getElementById('lb-level');
+  var hintEl = document.getElementById('lb-hint');
+  if (!dlg || !stage || typeof dlg.showModal !== 'function') return;
+
+  var BASE = 680, MIN = 0.3, MAX = 6, EASE = 62;
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  var items = [], cur = 0, opener = null, naturalH = 0, view = null, baked = 1;
+  var target = {s: 1, x: 0, y: 0}, now2 = {s: 1, x: 0, y: 0};
+  var frame = 0, last = 0, hintTimer = 0, drag = null, moved = false;
+
+  function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  [].slice.call(document.querySelectorAll('figure')).forEach(function(fig){
+    var svg = fig.querySelector('svg');
+    if (!svg) return;
+    var cap = fig.querySelector('figcaption');
+    var text = cap ? cap.textContent.replace(/\s+/g, ' ').trim() : '';
+    var i = items.length;
+    items.push({fig: fig, svg: svg, text: text});
+    fig.classList.add('lb-on');
+    fig.tabIndex = 0;
+    fig.setAttribute('role', 'button');
+    fig.setAttribute('aria-label', (text || '图表') + '（点击放大查看）');
+    fig.addEventListener('click', function(){ open(i); });
+    fig.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(i); }
+    });
+  });
+  if (!items.length) return;
+
+  /* 缩放过程走 transform（合成层，不重排）；动画一停就把比例烘进 width，
+     让浏览器按最终尺寸重绘矢量 —— 静止时永远是原生分辨率，放大不虚 */
+  function render(){
+    if (!view) return;
+    var k = now2.s / baked;
+    view.style.transform = 'translate(calc(-50% + ' + now2.x + 'px), calc(-50% + ' + now2.y + 'px)) scale(' + k + ')';
+    levelEl.textContent = Math.round(now2.s * 100) + '%';
+  }
+  function bake(s){
+    if (!view) return;
+    baked = s;
+    view.style.width = Math.max(1, Math.round(BASE * s)) + 'px';
+  }
+  function stop(){
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    last = 0;
+  }
+  function tick(ts){
+    frame = 0;
+    var dt = last ? Math.min(64, ts - last) : 16;
+    last = ts;
+    var k = 1 - Math.exp(-dt / EASE);
+    now2.s += (target.s - now2.s) * k;
+    now2.x += (target.x - now2.x) * k;
+    now2.y += (target.y - now2.y) * k;
+    var done = Math.abs(target.s - now2.s) < target.s * 1e-4
+      && Math.abs(target.x - now2.x) < 0.08 && Math.abs(target.y - now2.y) < 0.08;
+    if (done){
+      now2.s = target.s;
+      now2.x = target.x;
+      now2.y = target.y;
+      last = 0;
+      bake(now2.s);
+    }
+    render();
+    if (!done) frame = requestAnimationFrame(tick);
+  }
+  function settle(){
+    levelEl.textContent = Math.round(target.s * 100) + '%';
+    if (reduce.matches){ stop(); now2 = {s: target.s, x: target.x, y: target.y}; bake(now2.s); render(); return; }
+    if (!frame){ last = 0; frame = requestAnimationFrame(tick); }
+  }
+  function fitState(){
+    if (!naturalH) return {s: 1, x: 0, y: 0};
+    var s = clamp(Math.min((stage.clientWidth - 96) / BASE, (stage.clientHeight - 168) / naturalH, 3), MIN, MAX);
+    return {s: s, x: 0, y: 0};
+  }
+  function fit(immediate){
+    target = fitState();
+    if (immediate || reduce.matches){
+      stop();
+      now2 = {s: target.s, x: 0, y: 0};
+      bake(now2.s);
+      render();
+      levelEl.textContent = Math.round(target.s * 100) + '%';
+      return;
+    }
+    settle();
+  }
+  function actual(){ target = {s: 1, x: 0, y: 0}; settle(); }
+  function zoomAt(factor, px, py){
+    var next = clamp(target.s * factor, MIN, MAX);
+    var ratio = next / target.s;
+    var cx = (px === undefined ? stage.clientWidth / 2 : px) - stage.clientWidth / 2;
+    var cy = (py === undefined ? stage.clientHeight / 2 : py) - stage.clientHeight / 2;
+    target = {s: next, x: cx - (cx - target.x) * ratio, y: cy - (cy - target.y) * ratio};
+    settle();
+  }
+  function onFigure(x, y){
+    if (!view) return false;
+    var r = view.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  function mount(i){
+    var it = items[i];
+    stage.textContent = '';
+    var clone = it.svg.cloneNode(true);
+    clone.removeAttribute('width');
+    clone.removeAttribute('height');
+    clone.removeAttribute('style');
+    stage.appendChild(clone);
+    view = clone;
+    naturalH = clone.getBoundingClientRect().height || 0;
+    titleEl.textContent = it.text || ('图 ' + (i + 1));
+    baked = 1;
+    clone.style.width = BASE + 'px';
+    now2 = {s: 1, x: 0, y: 0};
+    fit(true);
+  }
+  function open(i){
+    cur = i;
+    opener = document.activeElement;
+    if (!dlg.open) dlg.showModal();
+    document.documentElement.style.overflow = 'hidden';
+    mount(i);
+    clearTimeout(hintTimer);
+    hintEl.classList.add('is-visible');
+    hintTimer = setTimeout(function(){ hintEl.classList.remove('is-visible'); }, 2800);
+    var btn = dlg.querySelector('[data-lb="close"]');
+    if (btn) btn.focus();
+  }
+  function cleanup(){
+    stop();
+    endDrag();
+    clearTimeout(hintTimer);
+    hintEl.classList.remove('is-visible');
+    document.documentElement.style.overflow = '';
+    stage.textContent = '';
+    view = null;
+    if (opener && opener.focus) opener.focus();
+  }
+  function close(){
+    cleanup();
+    if (dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function step(d){
+    cur = (cur + d + items.length) % items.length;
+    mount(cur);
+  }
+
+  function closestBtn(node){
+    while (node && node !== dlg){
+      if (node.tagName === 'BUTTON') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  dlg.addEventListener('click', function(e){
+    var btn = closestBtn(e.target);
+    if (!btn) return;
+    var act = btn.getAttribute('data-lb');
+    if (act === 'close') close();
+    else if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'in') zoomAt(1.25);
+    else if (act === 'out') zoomAt(0.8);
+    else if (act === 'fit') fit();
+    else if (act === 'actual') actual();
+  });
+
+  stage.addEventListener('pointerdown', function(e){
+    if (e.button !== 0) return;
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, x0: target.x, y0: target.y};
+    moved = false;
+    if (stage.setPointerCapture) stage.setPointerCapture(e.pointerId);
+    stage.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    target.x = drag.x0 + dx;
+    target.y = drag.y0 + dy;
+    now2.x = target.x;
+    now2.y = target.y;
+    render();
+  });
+  function endDrag(){ drag = null; stage.classList.remove('is-dragging'); }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('lostpointercapture', endDrag);
+  stage.addEventListener('click', function(e){
+    if (moved){ moved = false; return; }
+    if (!onFigure(e.clientX, e.clientY)) close();
+  });
+  stage.addEventListener('dblclick', function(e){
+    if (!onFigure(e.clientX, e.clientY)) return;
+    if (Math.abs(target.s - fitState().s) < 0.02) actual();
+    else fit();
+  });
+  stage.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? stage.clientHeight : 1);
+    var dy = e.deltaY * unit;
+    if (e.shiftKey){
+      target.x -= (e.deltaX * unit) || dy;
+      now2.x = target.x;
+      render();
+      return;
+    }
+    var r = stage.getBoundingClientRect();
+    zoomAt(clamp(Math.exp(-dy * 0.0016), 0.5, 2), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
+
+  dlg.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){ e.preventDefault(); close(); return; }
+    if (e.key === '+' || e.key === '='){ e.preventDefault(); zoomAt(1.25); return; }
+    if (e.key === '-' || e.key === '_'){ e.preventDefault(); zoomAt(0.8); return; }
+    if (e.key === '0'){ e.preventDefault(); actual(); return; }
+    if (e.key === 'ArrowRight'){ e.preventDefault(); step(1); return; }
+    if (e.key === 'ArrowLeft'){ e.preventDefault(); step(-1); }
+  });
+
+  dlg.addEventListener('close', cleanup);
+
+  window.addEventListener('resize', function(){
+    if (dlg.open && naturalH) fit(true);
+  });
+})();
+</script>
+<script>
+/* 代码块增强：<pre data-lang> 自动包成 .code-win（macOS 窗口外壳）→ 离线词法着色（文本零增删）→ 复制三级降级 → 横向滚动可访问性。
+   pre.term 永不参与；手写的静态 .code-win 不会被二次包装。 */
+(function(){
+  var PUNCT = '{}()[];,.:=+-*/%<>!&|?~^';
+  var JS_KEY = {
+    const:1,let:1,var:1,function:1,class:1,extends:1,new:1,this:1,return:1,if:1,else:1,
+    for:1,while:1,do:1,switch:1,case:1,default:1,break:1,continue:1,try:1,catch:1,finally:1,
+    throw:1,typeof:1,instanceof:1,in:1,of:1,delete:1,void:1,async:1,await:1,yield:1,super:1,
+    import:1,export:1,from:1,true:1,false:1,null:1,undefined:1,static:1
+  };
+  var TS_TYPES = {string:1,number:1,boolean:1,void:1,any:1,unknown:1,object:1,null:1,never:1,symbol:1};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var CONN = '\u251c\u2514\u2502\u2500';
+  var DOT = '\u00b7';
+
+  function push(parts, cls, str){
+    if (!str) return;
+    var last = parts.length ? parts[parts.length - 1] : null;
+    if (last && last[0] === cls) last[1] += str;
+    else parts.push([cls, str]);
+  }
+
+  function tokJS(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var j = i + 2;
+        while (j < n && text.charAt(j) !== '\n') j++;
+        push(parts, 'tok-c', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var j2 = i + 2;
+        while (j2 < n && !(text.charAt(j2) === '*' && text.charAt(j2 + 1) === '/')) j2++;
+        j2 = Math.min(n, j2 + 2);
+        push(parts, 'tok-c', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, j3 = i + 1;
+        while (j3 < n){
+          var d = text.charAt(j3);
+          if (d === '\\'){ j3 += 2; continue; }
+          if (d === q){ j3++; break; }
+          j3++;
+        }
+        j3 = Math.min(j3, n);
+        push(parts, 'tok-s', text.slice(i, j3));
+        i = j3; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var j4 = i + 1;
+        while (j4 < n && /[0-9A-Fa-fxX._]/.test(text.charAt(j4))) j4++;
+        push(parts, 'tok-n', text.slice(i, j4));
+        i = j4; continue;
+      }
+      if (/[A-Za-z_$]/.test(c)){
+        var j5 = i + 1;
+        while (j5 < n && /[A-Za-z0-9_$]/.test(text.charAt(j5))) j5++;
+        var word = text.slice(i, j5);
+        var after = text.charAt(j5);
+        var cls = null;
+        if (JS_KEY[word]) cls = 'tok-k';
+        else if (after === '(') cls = 'tok-f';
+        else if (after === ':') cls = 'tok-k';
+        else if (/^[A-Z]/.test(word)) cls = 'tok-t';
+        push(parts, cls, word);
+        i = j5; continue;
+      }
+      if (PUNCT.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokJSON(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '"'){
+        var j = i + 1;
+        while (j < n){
+          var d = text.charAt(j);
+          if (d === '\\'){ j += 2; continue; }
+          if (d === '"'){ j++; break; }
+          j++;
+        }
+        j = Math.min(j, n);
+        var k = j;
+        while (k < n && /\s/.test(text.charAt(k))) k++;
+        push(parts, text.charAt(k) === ':' ? 'tok-k' : 'tok-s', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '-' || (c >= '0' && c <= '9')){
+        var j2 = i + 1;
+        while (j2 < n && /[0-9.eE+\-]/.test(text.charAt(j2))) j2++;
+        push(parts, 'tok-n', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (/[A-Za-z]/.test(c)){
+        var j3 = i + 1;
+        while (j3 < n && /[A-Za-z]/.test(text.charAt(j3))) j3++;
+        var w = text.slice(i, j3);
+        push(parts, (w === 'true' || w === 'false' || w === 'null') ? 'tok-n' : null, w);
+        i = j3; continue;
+      }
+      if ('{}[]:,'.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  /* JSDoc 注释体：@tag 归 tok-t，其余整段 tok-c；只切不改，字符一个不少 */
+  function pushDoc(parts, body){
+    var k = 0;
+    while (k < body.length){
+      var at = body.indexOf('@', k);
+      if (at === -1){ push(parts, 'tok-c', body.slice(k)); return; }
+      if (at > k) push(parts, 'tok-c', body.slice(k, at));
+      var j = at + 1;
+      while (j < body.length && /[A-Za-z]/.test(body.charAt(j))) j++;
+      if (j === at + 1){ push(parts, 'tok-c', '@'); k = j; continue; }   /* 裸 @ 不算标签 */
+      push(parts, 'tok-t', body.slice(at, j));
+      k = j;
+    }
+  }
+
+  /* TS 以 JS 词法为底（关键字 / 函数 / 字符串 / 数字 / 标点齐全），
+     额外把类型词（string/number/…）算关键字、首字母大写算类型、JSDoc 的 @tag 算 tok-t。 */
+  function tokTS(text){
+    var parts = [], i = 0, n = text.length;
+    var P = '{}[]()|?:=><,;+-*/%!&~^.';
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var jl = i + 2;
+        while (jl < n && text.charAt(jl) !== '\n') jl++;
+        push(parts, 'tok-c', text.slice(i, jl));
+        i = jl; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var doc = text.charAt(i + 2) === '*' ? 2 : 1;
+        var end = text.indexOf('*/', i + doc);
+        var bodyEnd = end === -1 ? n : end;
+        var close = end === -1 ? n : end + 2;
+        push(parts, 'tok-c', text.slice(i, i + doc));
+        if (doc === 2) pushDoc(parts, text.slice(i + doc, bodyEnd));
+        else push(parts, 'tok-c', text.slice(i + doc, bodyEnd));
+        if (close > bodyEnd) push(parts, 'tok-c', text.slice(bodyEnd, close));
+        i = close; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, jq = i + 1;
+        while (jq < n){
+          var dq = text.charAt(jq);
+          if (dq === '\\'){ jq += 2; continue; }
+          if (dq === q){ jq++; break; }
+          jq++;
+        }
+        jq = Math.min(jq, n);
+        push(parts, 'tok-s', text.slice(i, jq));
+        i = jq; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var jn = i + 1;
+        while (jn < n && /[0-9A-Fa-fxX._]/.test(text.charAt(jn))) jn++;
+        push(parts, 'tok-n', text.slice(i, jn));
+        i = jn; continue;
+      }
+      if (P.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      if (/[A-Za-z_$]/.test(c)){
+        var jw = i + 1;
+        while (jw < n && /[A-Za-z0-9_$]/.test(text.charAt(jw))) jw++;
+        var w = text.slice(i, jw);
+        var cls = (TS_TYPES[w] || JS_KEY[w]) ? 'tok-k'
+          : (text.charAt(jw) === '(' ? 'tok-f' : (/^[A-Z]/.test(w) ? 'tok-t' : null));
+        push(parts, cls, w);
+        i = jw; continue;
+      }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokTree(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var i = 0, n = line.length;
+      while (i < n && line.charAt(i) === ' '){ i++; }
+      if (i) push(parts, null, line.slice(0, i));
+      while (i < n && CONN.indexOf(line.charAt(i)) !== -1){
+        var j = i;
+        while (j < n && CONN.indexOf(line.charAt(j)) !== -1) j++;
+        push(parts, 'tok-o', line.slice(i, j));
+        i = j;
+        var s = i;
+        while (i < n && line.charAt(i) === ' ') i++;
+        if (i > s) push(parts, null, line.slice(s, i));
+      }
+      if (i < n){
+        var w = i;
+        while (w < n && line.charAt(w) !== ' ' && line.charAt(w) !== '\t') w++;
+        var word = line.slice(i, w);
+        push(parts, word.charAt(word.length - 1) === '/' ? 'tok-k' : null, word);
+        i = w;
+      }
+      var rest = line.slice(i);
+      if (rest){
+        var m = rest.search(CJK);
+        var head = m === -1 ? rest : rest.slice(0, m);
+        var k = 0;
+        while (k < head.length){
+          var idx = head.indexOf(DOT, k);
+          if (idx === -1){ push(parts, null, head.slice(k)); break; }
+          push(parts, null, head.slice(k, idx));
+          push(parts, 'tok-o', DOT);
+          k = idx + 1;
+        }
+        if (m !== -1) push(parts, 'tok-c', rest.slice(m));
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  function tokBash(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var t = line.replace(/^\s+/, '');
+      if (!t){
+        push(parts, null, line);
+      } else if (t.charAt(0) === '#'){
+        push(parts, 'tok-c', line);
+      } else if (/^\s*"/.test(line)){
+        var sub = tokJSON(line);
+        for (var z = 0; z < sub.length; z++) push(parts, sub[z][0], sub[z][1]);
+      } else {
+        var lead = /^\s*/.exec(line)[0];
+        var i = lead.length;
+        var n = line.length;
+        if (lead) push(parts, null, lead);
+        var j = i;
+        while (j < n && line.charAt(j) !== ' ') j++;
+        push(parts, 'tok-f', line.slice(i, j));
+        i = j;
+        while (i < n){
+          var sp = /^\s+/.exec(line.slice(i));
+          if (sp){ push(parts, null, sp[0]); i += sp[0].length; continue; }
+          var k = i;
+          while (k < n && line.charAt(k) !== ' ') k++;
+          var tok = line.slice(i, k);
+          push(parts, /^--?[A-Za-z]/.test(tok) ? 'tok-n' : null, tok);
+          i = k;
+        }
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  var TOKENIZERS = {javascript: tokJS, typescript: tokTS, json: tokJSON, tree: tokTree, bash: tokBash};
+
+  /* 语言白名单：别名归一到五类；未识别 / plain / text 一律 text（不写 span，但照常给 mac 栏与复制） */
+  var LANG_ALIAS = {
+    tree: 'tree',
+    typescript: 'typescript', ts: 'typescript', tsx: 'typescript',
+    javascript: 'javascript', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    json: 'json',
+    bash: 'bash', sh: 'bash', shell: 'bash', zsh: 'bash'
+  };
+
+  function normLang(raw){
+    var key = String(raw === null || raw === undefined ? '' : raw)
+      .toLowerCase().replace(/^\s+|\s+$/g, '');
+    return LANG_ALIAS[key] || 'text';
+  }
+
+  function mk(tag, cls){
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  /* 把 <pre data-lang="…"><code>…</code></pre> 包成 .code-win。
+     跳过：pre.term、已在 .code-win 内、没有 <code> 的 pre。 */
+  function wrapPre(pre){
+    if (!pre || pre.classList.contains('term')) return null;
+    if (pre.closest && pre.closest('.code-win')) return null;
+    if (!pre.querySelector('code')) return null;
+    var parent = pre.parentNode;
+    if (!parent) return null;
+
+    var lang = normLang(pre.getAttribute('data-lang'));
+    pre.setAttribute('data-lang', lang);
+
+    var win = mk('div', 'code-win');
+    win.setAttribute('data-lang', lang);
+
+    var bar = mk('div', 'cw-bar');
+    var dots = mk('span', 'cw-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.appendChild(mk('i')); dots.appendChild(mk('i')); dots.appendChild(mk('i'));
+    var langEl = mk('span', 'cw-lang');
+    langEl.textContent = lang;
+    var btn = mk('button', 'cw-copy');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('aria-label', '复制代码（' + lang + '）');
+    btn.hidden = true;   /* 无 JS 或高亮失败时保持隐藏 */
+    var label = mk('span');
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = '复制';
+    btn.appendChild(label);
+    var status = mk('span', 'cw-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    bar.appendChild(dots);
+    bar.appendChild(langEl);
+    bar.appendChild(btn);
+    bar.appendChild(status);
+    win.appendChild(bar);
+
+    /* 先插壳占位、再把 pre 搬进去：全程不显式摘除节点，位置不丢 */
+    parent.insertBefore(win, pre);
+    win.appendChild(pre);
+    return win;
+  }
+
+  function buildFrag(parts){
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < parts.length; i++){
+      var cls = parts[i][0], txt = parts[i][1];
+      if (cls){
+        var sp = document.createElement('span');
+        sp.className = cls;
+        sp.appendChild(document.createTextNode(txt));
+        frag.appendChild(sp);
+      } else {
+        frag.appendChild(document.createTextNode(txt));
+      }
+    }
+    return frag;
+  }
+
+  /* 着色：先算 parts → join 必须等于原文 → 再替换 → 替换后复查 textContent。
+     任何一步不成立都回滚，并让复制按钮保持 hidden（调用方拿不到 true 就不 initCopy）。 */
+  function ensureHighlight(win, code){
+    var lang = normLang(win.getAttribute('data-lang'));
+    var fn = TOKENIZERS[lang];
+    if (!fn) return true;                 /* text / 未识别：不写 span，照常显示 mac 栏与复制 */
+    var src = code.textContent;
+    if (!src) return true;
+    var parts = null;
+    try { parts = fn(src); } catch (err){ parts = null; }
+    if (!parts || !parts.length) return false;
+    var joined = '';
+    for (var p = 0; p < parts.length; p++) joined += parts[p][1];
+    if (joined !== src) return false;
+    try {
+      var frag = buildFrag(parts);
+      code.textContent = '';
+      code.appendChild(frag);
+    } catch (err2){
+      code.textContent = src;
+      return false;
+    }
+    if (code.textContent !== src){ code.textContent = src; return false; }
+    code.setAttribute('data-hl', '1');
+    return true;
+  }
+
+  function selectCode(code){
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      if (sel){ sel.removeAllRanges(); sel.addRange(range); }
+    } catch (err){}
+  }
+
+  /* 二级降级：隐藏 textarea + execCommand('copy')，用完即删、焦点还原 */
+  function legacyCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0';
+    document.body.appendChild(ta);
+    var ok = false;
+    var active = document.activeElement;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (err){ ok = false; }
+    if (ta.parentNode) ta.parentNode.removeChild(ta);
+    if (active && active.focus){
+      try { active.focus({preventScroll: true}); } catch (err2){ try { active.focus(); } catch (err3){} }
+    }
+    return ok;
+  }
+
+  function initCopy(btn, win, code){
+    var lang = win.getAttribute('data-lang') || 'code';
+    var span = btn.querySelector('span[aria-hidden]');
+    var status = win.querySelector('.cw-status');
+
+    function announce(msg){
+      if (!status) return;
+      status.textContent = '';
+      requestAnimationFrame(function(){ status.textContent = msg; });
+    }
+    function revert(delay){
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){
+        if (span) span.textContent = '复制';
+        delete btn.dataset.state;
+      }, delay);
+    }
+    function success(){
+      clearTimeout(btn._t);
+      btn.dataset.state = 'ok';
+      if (span) span.textContent = '已复制';
+      revert(1400);
+      announce('已复制 ' + lang + ' 代码');
+    }
+    function failure(){
+      selectCode(code);
+      clearTimeout(btn._t);
+      btn.dataset.state = 'err';
+      if (span) span.textContent = '已选中 · 按 Ctrl/⌘+C';
+      revert(2600);
+      announce('复制失败，已选中代码，请按 Ctrl 或 Command 加 C');
+    }
+
+    btn.addEventListener('click', function(){
+      clearTimeout(btn._t);
+      var text = code.textContent;     /* 原文：不 trim、不用 innerText */
+      var settled = false;
+      function done(ok){ if (settled) return; settled = true; if (ok) success(); else failure(); }
+      function fallback(){ if (settled) return; settled = true; if (legacyCopy(text)) success(); else failure(); }
+
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext){
+        /* 2s 超时兜底：某些环境 writeText 既不 resolve 也不 reject */
+        var guard = setTimeout(function(){ clearTimeout(guard); fallback(); }, 2000);
+        try {
+          navigator.clipboard.writeText(text).then(
+            function(){ clearTimeout(guard); done(true); },
+            function(){ clearTimeout(guard); fallback(); }
+          );
+        } catch (err){ clearTimeout(guard); fallback(); }
+      } else {
+        fallback();
+      }
+    });
+
+    btn.removeAttribute('hidden');
+  }
+
+  /* 1) 先包装所有 <pre data-lang>；手写的静态 .code-win 不在选择器内，不会被二次包装 */
+  var pres = [].slice.call(document.querySelectorAll('pre[data-lang]'));
+  for (var pi = 0; pi < pres.length; pi++) wrapPre(pres[pi]);
+
+  /* 2) 统一初始化：新包装的与静态 .code-win 走同一条路径 */
+  var wins = [].slice.call(document.querySelectorAll('.code-win'));
+  for (var wi = 0; wi < wins.length; wi++){
+    (function(win){
+      var code = win.querySelector('pre code');
+      if (!code) return;
+      if (!ensureHighlight(win, code)) return;   /* 回滚过：保持复制按钮 hidden */
+      var btn = win.querySelector('.cw-copy');
+      if (btn) initCopy(btn, win, code);
+    })(wins[wi]);
+  }
+
+  /* 横向滚动可访问性：只有真的能横向滚的 pre 才进 Tab 序 */
+  var overTimer = 0;
+  function syncOverflow(){
+    for (var i = 0; i < wins.length; i++){
+      var win = wins[i];
+      var pre = win.querySelector('pre');
+      if (!pre) continue;
+      var scrollable = pre.scrollWidth > pre.clientWidth + 1;
+      if (scrollable){
+        if (pre.getAttribute('tabindex') !== '0'){
+          pre.setAttribute('tabindex', '0');
+          pre.setAttribute('aria-label', (win.getAttribute('data-lang') || '代码') + ' 代码示例，可横向滚动');
+        }
+      } else if (pre.hasAttribute('tabindex')){
+        pre.removeAttribute('tabindex');
+        pre.removeAttribute('aria-label');
+      }
+    }
+  }
+  function queueSync(){
+    clearTimeout(overTimer);
+    overTimer = setTimeout(syncOverflow, 150);
+  }
+  syncOverflow();
+  if (window.ResizeObserver){
+    try {
+      var ro = new ResizeObserver(queueSync);
+      for (var r = 0; r < wins.length; r++){
+        var preR = wins[r].querySelector('pre');
+        if (preR) ro.observe(preR);
+      }
+    } catch (err4){}
+  }
+  window.addEventListener('resize', queueSync);
+  window.addEventListener('load', function(){ syncOverflow(); });
+})();
+</script>
+</body>
+</html>

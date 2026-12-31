@@ -37,6 +37,93 @@ internal static class IdentityLoginProbe {
   Check(disabled&&message!=null&&message.Contains("诊断号")&&!message.Contains(profile.fingerprint)
    &&!message.Contains("private-path"),"managed connection failure stops access and shows only a diagnostic reference");
  }
+ static void CaptureLayout(Form f,string path){
+  var lines=new List<string>{f.ClientSize.ToString(),f.DeviceDpi.ToString(),f.Text};
+  foreach(Control c in f.Controls){
+   lines.Add(String.Join("|",c.GetType().Name,c.Name,c.Bounds.ToString(),c.Text,
+    c.Font.Name,c.Font.Size.ToString(System.Globalization.CultureInfo.InvariantCulture),c.Font.Style.ToString(),
+    c.ForeColor.ToArgb().ToString(),c.BackColor.ToArgb().ToString(),
+    c.TabIndex.ToString(),c.TabStop.ToString(),c.Enabled.ToString(),c.Visible.ToString()));
+  }
+  File.WriteAllLines(path,lines.ToArray());
+ }
+ static void CheckSelectionSafety(ILocalIdentityStore store,byte[] root,byte[] cert){
+  byte[] selectedRoot=root,selectedCert=cert;int switches=0;
+  using(var f=new IdentityLoginDialog(null,store,()=>{
+   switches++;return System.Threading.Tasks.Task.FromResult(0);
+  },null,null,()=>selectedRoot,()=>selectedCert)){
+   Show(f);
+   var name=Find<TextBox>(f,"identityLoginName");
+   var route=Find<TextBox>(f,"identityLoginRoute");
+   var consent=Find<CheckBox>(f,"identityLoginConsent");
+   var start=Find<Button>(f,"identityLoginStart");
+   var ca=Find<Button>(f,"identityLoginRoot");
+   var leaf=Find<Button>(f,"identityLoginCert");
+   name.Text="orbireach.test";ca.PerformClick();leaf.PerformClick();consent.Checked=true;
+   Check(start.Enabled,"valid selection enables login only after consent");
+   selectedRoot=null;selectedCert=null;ca.PerformClick();leaf.PerformClick();
+   Check(consent.Checked&&start.Enabled,"canceling file selection preserves previous consent and inputs");
+   route.Text="8.8.8.8";
+   Check(!consent.Enabled&&!consent.Checked&&!start.Enabled,"nonprivate route rejected and consent reset");
+   route.Text="127.0.0.1";consent.Checked=true;selectedRoot=new byte[0];ca.PerformClick();
+   Check(!consent.Enabled&&!consent.Checked&&!start.Enabled&&Find<TextBox>(f,"identityLoginRootHash").Text=="",
+    "invalid CA clears selection and consent");
+   selectedRoot=root;ca.PerformClick();consent.Checked=true;
+   selectedCert=new byte[]{1};leaf.PerformClick();
+   Check(!consent.Enabled&&!consent.Checked&&!start.Enabled&&Find<TextBox>(f,"identityLoginCertHash").Text=="",
+    "invalid certificate clears selection and consent");
+   Check(switches==0&&!f.Busy&&!f.Connected,"selection and invalid inputs never start a connection");
+   f.Close();
+  }
+ }
+ sealed class TestIdentityStore:ILocalIdentityStore{
+  internal LocalDeviceIdentity Identity;
+  public LocalDeviceIdentity Read(){return Identity;}
+  public LocalDeviceIdentity CreateExplicit(){throw new Exception("Unexpected identity creation");}
+ }
+ sealed class TestInspector:ICertificateInspector{
+  internal CertificateInspection Value;
+  public CertificateInspection Inspect(string mode,byte[] publicDer){return Value;}
+ }
+ static void CheckInputModel(){
+  var id=new LocalDeviceIdentity(new byte[91]);
+  var store=new TestIdentityStore{Identity=id};
+  var now=new DateTimeOffset(2026,1,1,0,0,0,TimeSpan.Zero);
+  var inspector=new TestInspector{Value=new CertificateInspection{identityFingerprint=id.Fingerprint,
+   documentFingerprint=CertificateInspection.Digest(new byte[]{2}),Start=now,End=now.AddMinutes(1)}};
+  var inputs=new IdentityLoginInputs(store,inspector,()=>now);
+  var ca=new byte[]{1};var cert=new byte[]{2};
+  inputs.SelectRoot(ca);inputs.SelectCertificate(cert);ca[0]=8;cert[0]=9;
+  Check(inputs.Valid("127.0.0.1","8788","orbireach.test"),"input model admits bounded valid public inputs");
+  var request=inputs.Prepare("127.0.0.1","8788","orbireach.test");
+  var copy=request.Certificate();copy[0]=3;
+  Check(request.Certificate()[0]==2&&request.Service.RootDER()[0]==1,"input and request own independent public byte snapshots");
+  Check(!inputs.Valid("8.8.8.8","8788","orbireach.test")&&!inputs.Valid("127.0.0.1","65536","orbireach.test"),
+   "input model denies public route and invalid port");
+  store.Identity=null;bool rejected=false;
+  try{inputs.Prepare("127.0.0.1","8788","orbireach.test");}catch(InvalidOperationException){rejected=true;}
+  Check(rejected,"identity reread before login rejects removed local key");
+  store.Identity=id;now=inspector.Value.End;
+  Check(!inputs.Valid("127.0.0.1","8788","orbireach.test"),"certificate expires at exact boundary");
+ }
+ static void CheckLoginDiagnostics(ILocalIdentityStore store,byte[] root,byte[] cert){
+  var records=new List<string>();
+  var diagnostics=new ClientDiagnostics("identity_login",records.Add);
+  using(var f=new IdentityLoginDialog(null,store,()=>{
+   throw new InvalidOperationException("private-sentinel-not-for-logs");
+  },null,null,()=>root,()=>cert,null,diagnostics)){
+   Show(f);
+   Find<TextBox>(f,"identityLoginName").Text="orbireach.test";
+   Find<Button>(f,"identityLoginRoot").PerformClick();Find<Button>(f,"identityLoginCert").PerformClick();
+   var consent=Find<CheckBox>(f,"identityLoginConsent");consent.Checked=true;
+   Find<Button>(f,"identityLoginStart").PerformClick();Wait(()=>!f.Busy);
+   string result=Find<Label>(f,"identityLoginResult").Text;
+   Check(!f.Connected&&!consent.Checked&&!result.Contains("private-sentinel"),"failed login clears consent and hides exception detail");
+   Check(records.Any(r=>r.Contains("connection_failed")&&r.Contains("InvalidOperationException")&&r.Contains(diagnostics.TraceId))
+    &&records.All(r=>!r.Contains("private-sentinel")),"login diagnostic uses trace ID and exception type only");
+   f.Close();
+  }
+ }
  [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   string keyName="OrbiReach.statusdiag."+Guid.NewGuid().ToString("N");var provider=CngProvider.MicrosoftSoftwareKeyStorageProvider;
@@ -48,8 +135,12 @@ internal static class IdentityLoginProbe {
    var root=File.ReadAllBytes(args[1]);var cert=File.ReadAllBytes(args[4]);int switches=0;
    var profileStore=new ManagedDeviceProfileStore(Path.Combine(Path.GetDirectoryName(args[0]),"fixture-profile.local.json"));
    var transport=new LocalIdentityLogin(Path.Combine(Path.GetDirectoryName(args[0]),"service-trust.exe"),keyName);
+   CheckSelectionSafety(store,root,cert);
+   CheckInputModel();
+   CheckLoginDiagnostics(store,root,cert);
    using(var f=new IdentityLoginDialog(null,store,()=>{switches++;return System.Threading.Tasks.Task.FromResult(0);},transport,null,()=>root,()=>cert,p=>profileStore.SaveExplicit(p))){
     Show(f);var start=Find<Button>(f,"identityLoginStart");var consent=Find<CheckBox>(f,"identityLoginConsent");
+    CaptureLayout(f,Path.Combine(Path.GetDirectoryName(args[0]),"identity-login-layout.txt"));
     Check(!f.Busy&&!start.Enabled&&!consent.Enabled&&switches==0,"opening secure login does not connect or switch preview");
     Find<TextBox>(f,"identityLoginPort").Text=args[2];Find<TextBox>(f,"identityLoginName").Text="wrong.test";
     Find<Button>(f,"identityLoginRoot").PerformClick();Find<Button>(f,"identityLoginCert").PerformClick();

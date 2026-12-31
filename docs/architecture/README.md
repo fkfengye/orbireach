@@ -1,11 +1,13 @@
 # OrbiReach Monorepo 架构
 
+研发文档：[技术方案](../superpowers/specs/README.md) · [实时实施计划](../superpowers/plans/current-plan.md)。
+
 ## 工程目录
 
 | 目录 | 职责 | 当前状态 |
 |---|---|---|
 | core/protocol | Rust 协议类型、设备码与目录命令校验，未来 Protobuf 合同 | 设备码已接入 Windows 和 Android，其他契约为候选 |
-| core/session | 观看授权与双时钟预算状态机 | 24 场景、78 步契约通过；Windows 01 已接入纯时限预算 |
+| core/session | 观看授权与双时钟预算状态机 | 33 场景、101 步契约通过；Windows 02 已接入纯时限预算及观察决策 |
 | core/transport | 有界帧、传输端口 | 端口已定义，未接入 ICE/TURN |
 | core/codec | 编解码平台端口 | 未实现硬件编码 |
 | core/capture | 屏幕采集和独立控制授权接口 | 未实现采集/注入 |
@@ -34,4 +36,4 @@ Rust 核心不能反向依赖客户端或服务端运行时。客户端通过 FF
 - Rust：scripts/test-core.ps1 在 Windows 执行 fmt、test、clippy、DLL 构建和 C# 真实 ABI 对照。
 
 ## 当前生产接入范围
-Windows 29 将设备码数字规则接入 Rust（`core/protocol` + `core/ffi`），构建统一编译并打包 DLL；C# 保留字符串解析和展示。Android 30 通过 JNI 接入相同数值规则并打包四 ABI 原生库；宿主 JVM 实际 JNI 和四语言共同向量均通过，尚未验证 Android 真机。Windows 2026-12-31 构建 01 已复用 Rust 纯会话预算与阶段上限；会话状态、身份与平台资源層仍保持原实现。其余会话、传输、编解码迁移尚未完成，无新增远程能力。
+Windows 29 将设备码数字规则接入 Rust（`core/protocol` + `core/ffi`），构建统一编译并打包 DLL；C# 保留字符串解析和展示。Android 30 通过 JNI 接入相同数值规则并打包四 ABI 原生库；宿主 JVM 实际 JNI 和四语言共同向量均通过，尚未验证 Android 真机。Windows 2026-12-31 构建 02 已复用 Rust 纯会话预算、阶段上限和观察决策；实际状态存储、身份与平台资源层仍保持原实现。其余会话、传输、编解码迁移尚未完成，无新增远程能力。

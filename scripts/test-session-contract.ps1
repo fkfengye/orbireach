@@ -18,7 +18,7 @@ if($OutputName){
 $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $probe=Join-Path $out 'SharedSessionLeaseProbe.exe'
 $files=@('clients/desktop/tests/SharedSessionLeaseProbe.cs',
-    'clients/desktop/src/SessionSafetyLease.cs','clients/desktop/src/RustSessionBudget.cs','clients/desktop/src/Model.cs') |
+    'clients/desktop/src/SessionSafetyLease.cs','clients/desktop/src/RustSessionBudget.cs','clients/desktop/src/RustSessionObservation.cs','clients/desktop/src/Model.cs') |
     ForEach-Object {(Resolve-Path -LiteralPath $_).Path}
 & $csc /nologo /warnaserror+ /target:exe /platform:x64 ('/out:'+$probe) $files
 if($LASTEXITCODE -ne 0){throw 'Windows shared session contract compile failed'}
@@ -45,6 +45,7 @@ $missing=Join-Path $repo ('.cache/session-contract-tests/'+[Guid]::NewGuid().ToS
 New-Item -ItemType Directory -Path $missing | Out-Null
 Copy-Item -LiteralPath $probe -Destination $missing
 $oldDll=Join-Path $repo 'artifacts/windows/x64/dist-v6.12.30.29-dev-rust-core/orbireach_ffi.dll'
+$budgetOnlyDll=Join-Path $repo 'artifacts/windows/x64/dist-v6.12.31.01-dev-session-budget/orbireach_ffi.dll'
 $previousErrorAction=$ErrorActionPreference
 try {
     $ErrorActionPreference='Continue'
@@ -57,6 +58,14 @@ try {
             throw 'Old device-only DLL was not rejected'
         }
         Write-Output 'PASS old device-only DLL denies startup'
+    }
+    if(Test-Path -LiteralPath $budgetOnlyDll){
+        Copy-Item -LiteralPath $budgetOnlyDll -Destination (Join-Path $missing 'orbireach_ffi.dll') -Force
+        $budgetOnlyResult=& (Join-Path $missing 'SharedSessionLeaseProbe.exe') --check-runtime 2>&1
+        if($LASTEXITCODE -ne 1 -or ($budgetOnlyResult -join ' ') -notmatch 'orbireach_session_observation_abi_version'){
+            throw 'Old budget-only DLL was not rejected'
+        }
+        Write-Output 'PASS old budget-only DLL denies startup'
     }
 } finally { $ErrorActionPreference=$previousErrorAction }
 Write-Output 'PASS missing session DLL denies startup'

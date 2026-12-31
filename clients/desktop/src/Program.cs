@@ -10,6 +10,7 @@ namespace RemoteLink {
    {
     FriendlyDeviceCode.CheckRuntime();
     RustSessionBudget.CheckRuntime();
+    RustSessionObservation.CheckRuntime();
    }
    catch (Exception failure)
    {

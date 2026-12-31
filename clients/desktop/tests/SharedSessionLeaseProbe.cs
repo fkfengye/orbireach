@@ -124,7 +124,7 @@ internal static class SharedSessionLeaseProbe
             Verify(lease, observed, row, label);
             count++;
         }
-        if (seen.Count < 24 || count < 78) throw new Exception("Incomplete fixture");
+        if (seen.Count < 33 || count < 101) throw new Exception("Incomplete fixture");
         Console.WriteLine("PASS " + seen.Count + " scenarios, " + count + " session steps");
     }
 
@@ -167,15 +167,41 @@ internal static class SharedSessionLeaseProbe
         Console.WriteLine("PASS late response, polling origin and submillisecond boundary");
     }
 
+    private static void VerifyPlatformBoundary()
+    {
+        var clock = new Clock();
+        var lease = StartLease(clock);
+        clock.Set("1000", "1000");
+        var wrong = Snapshot("accepted", "90000");
+        wrong.scope = "control";
+        Equal("0", lease.Observe(wrong, clock.Ticks) ? "1" : "0", "observe scope");
+        Equal("removed", FailureKey(lease.Failure), "scope denied");
+
+        lease = StartLease(clock);
+        clock.Set("1000", "1000");
+        Equal("1", lease.Observe(Snapshot("accepted", "60000"), clock.Ticks) ? "1" : "0", "fresh session");
+        long old = clock.Ticks - 1;
+        clock.Set("2000", "2000");
+        var invalid = Snapshot("accepted", "90000");
+        invalid.expires = "2026-01-01T00:02:00";
+        Equal("1", lease.Observe(invalid, old) ? "1" : "0", "old invalid offset ignored");
+        Equal("4000", lease.Remaining().ToString(CultureInfo.InvariantCulture), "old invalid no renewal");
+        Equal("0", lease.Observe(invalid, clock.Ticks) ? "1" : "0", "new invalid offset rejected");
+        Equal("removed", FailureKey(lease.Failure), "offset denied");
+        Console.WriteLine("PASS scope, explicit timezone and stale invalid snapshot boundary");
+    }
+
     private static int Main(string[] args)
     {
         try
         {
             RustSessionBudget.CheckRuntime();
+            RustSessionObservation.CheckRuntime();
             if (args.Length != 1) throw new ArgumentException("Expected fixture path");
             if (args[0] == "--check-runtime") return 0;
             Run(args[0]);
             VerifyClockBoundary();
+            VerifyPlatformBoundary();
             return 0;
         }
         catch (Exception error)

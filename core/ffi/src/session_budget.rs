@@ -10,10 +10,14 @@ pub extern "C" fn orbireach_session_budget_abi_version() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn orbireach_session_cap_ms(phase: u8) -> i64 {
-    match phase {
-        1 => authorization_cap_ms(Phase::Requested),
-        2 => authorization_cap_ms(Phase::Accepted),
-        _ => 0,
+    phase_from_code(phase).map_or(0, authorization_cap_ms)
+}
+
+pub(crate) fn phase_from_code(code: u8) -> Option<Phase> {
+    match code {
+        1 => Some(Phase::Requested),
+        2 => Some(Phase::Accepted),
+        _ => None,
     }
 }
 
