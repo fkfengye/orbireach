@@ -17,14 +17,15 @@ RUNTIME_V1 = {
     "WebView2Loader.dll", "WebView2-LICENSE.txt", "WebView2-NOTICE.txt",
     "media/index.html", "media/media.css", "media/media.js",
 }
-RUNTIME = RUNTIME_V1 | {"service-trust.exe"}
+RUNTIME_V2 = RUNTIME_V1 | {"service-trust.exe"}
+RUNTIME = RUNTIME_V2 | {"orbireach_ffi.dll"}
 OPTIONAL_LEGACY = {"certificate-inspect.exe", "enrollment-lab.exe", "service-trust.exe"}
 
 def manifest_runtime(manifest):
     schema = manifest.get("schema")
-    if type(schema) is not int or schema not in (1, 2):
+    if type(schema) is not int or schema not in (1, 2, 3):
         raise ValueError("Unknown runtime manifest schema")
-    return RUNTIME_V1 if schema == 1 else RUNTIME
+    return {1: RUNTIME_V1, 2: RUNTIME_V2, 3: RUNTIME}[schema]
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -51,7 +52,7 @@ def create(root, label, full_date):
             raise ValueError(f"Empty runtime file: {name}")
         files.append({"path": name, "size": p.stat().st_size, "sha256": digest(p)})
     manifest = {
-        "schema": 2, "product": "OrbiReach", "versionLabel": label,
+        "schema": 3, "product": "OrbiReach", "versionLabel": label,
         "fullLocalDate": full_date, "platform": "windows", "architecture": "x64",
         "kind": "development-runnable-folder",
         "sourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -79,7 +80,7 @@ def copy_verified(source, dest, legacy=False):
             if p.stat().st_size != e["size"] or digest(p) != e["sha256"]:
                 raise ValueError(f"Manifest mismatch: {e['path']}")
     elif legacy:
-        names = sorted(n for n in RUNTIME if n not in OPTIONAL_LEGACY or (source / n).is_file())
+        names = sorted(n for n in RUNTIME_V2 if n not in OPTIONAL_LEGACY or (source / n).is_file())
         for name in names:
             checked_file(source, name)
     else:

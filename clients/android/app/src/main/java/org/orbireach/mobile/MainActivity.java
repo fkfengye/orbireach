@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import org.orbireach.mobile.core.DirectoryCommand;
 import org.orbireach.mobile.core.PairingCode;
 import org.orbireach.mobile.core.PrivateDirectoryClient;
+import org.orbireach.mobile.core.SharedCore;
 
 /** 仅在前台连接和配对。手机不申请接收观看请求，也不采集画面。 */
 public final class MainActivity extends Activity implements DirectorySession.Listener {
@@ -34,6 +35,7 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!prepareSharedCore()) return;
         enrollment = new EnrollmentFlow(this, identity, worker, this::showEnrollmentStatus);
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
@@ -60,6 +62,22 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
         page.addView(text("此开发版仅连接和添加设备，暂不发送或观看屏幕。", 13, MUTED));
         button(page, "设备检测", this::deviceCheck);
         updateButtons();
+    }
+
+    private boolean prepareSharedCore() {
+        try {
+            SharedCore.checkRuntime();
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            String reference = java.util.UUID.randomUUID().toString().substring(0, 8);
+            Log.e("OrbiReach.Core", "stage=startup reason=shared_core_unavailable traceId="
+                    + reference + " errorType=" + failure.getClass().getSimpleName());
+            new AlertDialog.Builder(this).setTitle("OrbiReach")
+                    .setMessage("客户端组件缺失或不兼容，请重新安装完整应用。诊断编号 " + reference + "。")
+                    .setPositiveButton("关闭", (dialog, which) -> finish())
+                    .setCancelable(false).show();
+            return false;
+        }
     }
 
     private void deviceCheck() {
@@ -118,7 +136,7 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        enrollment.receive(request, result, data);
+        if (enrollment != null) enrollment.receive(request, result, data);
     }
 
     private void startConnection() {
@@ -220,7 +238,7 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
 
     @Override protected void onStop() {
         if (session != null) stop("已断开");
-        enrollment.onStop();
+        if (enrollment != null) enrollment.onStop();
         super.onStop();
     }
 

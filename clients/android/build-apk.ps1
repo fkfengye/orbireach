@@ -3,6 +3,7 @@
  [Parameter(Mandatory=$true)][string]$JavaHome,
  [Parameter(Mandatory=$true)][ValidatePattern('^dist-v[0-9]\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}-dev(?:-[a-z0-9]+)*$')][string]$OutputName,
  [string]$ConscryptAar,
+ [string]$NdkRoot=(Join-Path $env:LOCALAPPDATA 'OrbiReach\build-cache\android-ndk\android-ndk-r30'),
  [string]$JavacHome
 )
 $ErrorActionPreference='Stop'
@@ -36,6 +37,10 @@ $stage=Join-Path $repo ('.cache\android-apk-builds\'+[Guid]::NewGuid().ToString(
 $classes=Join-Path $stage 'classes';$dex=Join-Path $stage 'dex'
 New-Item -ItemType Directory -Force -Path $classes,$dex | Out-Null
 $android=Join-Path $repo 'clients\android'
+$rustJni=Join-Path $stage 'rust-jni'
+powershell -NoProfile -File (Join-Path $repo 'scripts/build/rust-android.ps1') -Destination $rustJni -NdkRoot $NdkRoot
+if($LASTEXITCODE -ne 0){throw 'Android Rust JNI build failed'}
+$env:ORBIREACH_RUST_JNI_DIR=$rustJni
 # Pinned official Conscrypt dependency, application-local. Not a system provider.
 if(!$ConscryptAar){$ConscryptAar=Join-Path $repo '.cache\android-toolchain\conscrypt-2.10.0\conscrypt-android-2.10.0.aar'}
 $ConscryptAar=(Resolve-Path -LiteralPath $ConscryptAar).Path
@@ -51,7 +56,7 @@ with zipfile.ZipFile(os.environ['ORBIREACH_CONSCRYPT_AAR']) as z:
 '@ | python -
 if($LASTEXITCODE -ne 0){throw 'Conscrypt class extraction failed'}
 $javafiles=Get-ChildItem -LiteralPath (Join-Path $android 'app\src\main\java') -Recurse -Filter '*.java' | ForEach-Object FullName
-& $javac -Xlint:all -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -classpath $conscryptJar -d $classes $javafiles
+& $javac -Xlint:all -Werror -encoding UTF-8 -source 8 -target 8 -bootclasspath ($lambdaStubs+';'+$androidJar) -classpath $conscryptJar -d $classes $javafiles
 if($LASTEXITCODE -ne 0){throw 'Native Java app compilation failed'}
 $compiled=Get-ChildItem -LiteralPath $classes -Recurse -Filter '*.class' | ForEach-Object FullName
 & $d8 --release --min-api 26 --lib $androidJar --output $dex $compiled $conscryptJar
@@ -87,6 +92,8 @@ with zipfile.ZipFile(base,'a',compression=zipfile.ZIP_DEFLATED) as z:
   for abi in abis:
    name='libconscrypt_jni.so'
    z.writestr('lib/'+abi+'/'+name,aar.read('jni/'+abi+'/'+name))
+   native=pathlib.Path(os.environ['ORBIREACH_RUST_JNI_DIR'])/abi/'liborbireach_ffi.so'
+   z.write(native,'lib/'+abi+'/liborbireach_ffi.so')
  resources=pathlib.Path(os.environ['ORBIREACH_ANDROID_SOURCE'])/'app/src/main/resources/META-INF'
  for name in ('CONSCRYPT-LICENSE.txt','CONSCRYPT-NOTICE.txt'):
   z.write(resources/name,'META-INF/'+name)
@@ -110,6 +117,22 @@ if($LASTEXITCODE -ne 0){throw 'APK signing failed'}
 if($LASTEXITCODE -ne 0){throw 'APK signature verification failed'}
 & $aapt dump badging $signed
 if($LASTEXITCODE -ne 0){throw 'APK manifest verification failed'}
+$env:ORBIREACH_SIGNED_APK=$signed
+@'
+import hashlib,os,pathlib,zipfile
+abis=('arm64-v8a','armeabi-v7a','x86','x86_64')
+root=pathlib.Path(os.environ['ORBIREACH_RUST_JNI_DIR'])
+with zipfile.ZipFile(os.environ['ORBIREACH_SIGNED_APK']) as apk:
+ names=apk.namelist()
+ expected={'lib/'+abi+'/'+lib for abi in abis for lib in ('liborbireach_ffi.so','libconscrypt_jni.so')}
+ actual=[n for n in names if n.startswith('lib/') and n.endswith('.so')]
+ if set(actual)!=expected or len(actual)!=len(expected) or apk.testzip() is not None: raise RuntimeError('APK native ABI set mismatch')
+ for abi in abis:
+  native=root/abi/'liborbireach_ffi.so'
+  if hashlib.sha256(native.read_bytes()).digest()!=hashlib.sha256(apk.read('lib/'+abi+'/liborbireach_ffi.so')).digest():raise RuntimeError('JNI APK hash mismatch: '+abi)
+print('Verified four Rust JNI + four Conscrypt native archives')
+'@ | python -
+if($LASTEXITCODE -ne 0){throw 'APK JNI archive verification failed'}
 # Publish only after signed APK verification. No automatic installation.
 if(Test-Path -LiteralPath $final){throw 'APK output appeared during build'}
 Copy-Item -LiteralPath $signed -Destination $final

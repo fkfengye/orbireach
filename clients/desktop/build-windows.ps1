@@ -34,6 +34,8 @@ $stage=Join-Path $platform ('.stage-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 $stage=(Resolve-Path -LiteralPath $stage).Path
 if((Split-Path -Parent $stage) -ne $platform){throw 'Unexpected staging path'}
+ . (Join-Path $repo 'scripts/build/rust-windows.ps1')
+Build-WindowsRustCore -Repo $repo -Destination $stage
 go -C server/signaling-server build -o (Join-Path $stage 'remote-hub.exe') ./cmd/remote-hub
 if($LASTEXITCODE -ne 0){throw 'Go hub build failed'}
 go -C server/signaling-server build -o (Join-Path $stage 'certificate-inspect.exe') ./cmd/certificate-inspect
@@ -59,7 +61,7 @@ if($LASTEXITCODE -ne 0){throw 'SDK extraction failed'}
 Copy-Item -LiteralPath 'clients\desktop\assets\RemoteLink.exe.config' -Destination (Join-Path $stage 'RemoteLink.exe.config')
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $files=Get-ChildItem -LiteralPath 'clients\desktop\src' -Filter '*.cs' | ForEach-Object FullName
-& $csc /nologo /target:winexe /platform:x64 /optimize+ ('/out:'+(Join-Path $stage 'RemoteLink.exe')) /win32icon:clients/desktop/assets/RemoteLink.ico /win32manifest:clients/desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.Core.dll')) ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.WinForms.dll')) $files
+& $csc /nologo /warnaserror+ /target:winexe /platform:x64 /optimize+ ('/out:'+(Join-Path $stage 'RemoteLink.exe')) /win32icon:clients/desktop/assets/RemoteLink.ico /win32manifest:clients/desktop/assets/app.manifest /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.Core.dll')) ('/reference:'+(Join-Path $stage 'Microsoft.Web.WebView2.WinForms.dll')) $files
 if($LASTEXITCODE -ne 0){throw 'Desktop build failed'}
 python (Join-Path $PSScriptRoot 'windows-runtime-manifest.py') create $stage $OutputName $env:ORBIREACH_BUILD_FULL_DATE
 if($LASTEXITCODE -ne 0){throw 'Build manifest verification failed'}

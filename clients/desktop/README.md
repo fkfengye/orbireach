@@ -39,3 +39,10 @@ C# WinForms 原生窗口：本机设备、完整识别码复制、连接远程�
 - https://learn.microsoft.com/microsoft-edge/webview2/get-started/winforms
 - https://learn.microsoft.com/microsoft-edge/webview2/concepts/security
 - https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50
+
+### Rust 共享核心
+Windows 29 起，构建需要可用的 x64 Windows Rust 工具链，由 `scripts/build/rust-windows.ps1` 编译 Rust DLL。必须完整解压开发包，勿单独复制 EXE；缺失、不兼容的 DLL 会阻止启动。历史 schema 1/2 包保留兼容，新包使用 schema 3。
+
+## Rust 会话数值预算（2026-12-31 构建 01）
+
+构建 `dist-v6.12.31.01-dev-session-budget` 的运行时已接入 Rust 阶段时限、信令新鲜度和剩余预算。保持原 C# 授权身份、时区及亚毫秒精度、状态判定、停止与媒体释放。启动验证独立预算 ABI，不兼容即拒绝。运行 `scripts/test-session-contract.ps1 -OutputName dist-v6.12.31.01-dev-session-budget` 验证实际包内 DLL。旧包和默认指针未改。详见[方案和验收](../../docs/superpowers/plans/2026-12-31-OrbiReach-session-budget-ffi.md)。

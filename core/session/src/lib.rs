@@ -2,9 +2,8 @@
 
 //! 不依赖系统时钟、网络或 UI 的观看授权状态机。调用方必须传入已认证的会话快照。
 
-pub const SIGNAL_SILENCE_MS: u64 = 5_000;
-const REQUEST_CAP_MS: i64 = 90_000;
-const ACCEPTED_CAP_MS: i64 = 1_800_000;
+mod budget;
+pub use budget::{authorization_cap_ms, remaining_budget_ms, request_is_fresh, SIGNAL_SILENCE_MS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockSample {
@@ -60,7 +59,7 @@ impl AuthorizationLease {
             || snapshot.host.is_empty()
             || snapshot.viewer.is_empty()
             || snapshot.host == snapshot.viewer
-            || !is_fresh(request_started_ms, now.monotonic_ms)
+            || !request_is_fresh(request_started_ms, now.monotonic_ms)
         {
             return Err(StopReason::InvalidAuthorization);
         }
@@ -99,19 +98,14 @@ impl AuthorizationLease {
         self.last_clock = now;
         let wall_budget = self.wall_deadline_ms.saturating_sub(now.wall_ms);
         let monotonic_budget = self.monotonic_deadline_ms.saturating_sub(now.monotonic_ms);
-        if wall_budget <= 0 || monotonic_budget == 0 {
-            self.stop(StopReason::AuthorizationExpired);
-            return 0;
+        let signal_age = now.monotonic_ms.saturating_sub(self.last_fresh_ms);
+        match remaining_budget_ms(wall_budget, monotonic_budget, signal_age) {
+            Ok(remaining) => remaining,
+            Err(reason) => {
+                self.stop(reason);
+                0
+            }
         }
-        let signal_budget =
-            SIGNAL_SILENCE_MS.saturating_sub(now.monotonic_ms.saturating_sub(self.last_fresh_ms));
-        if signal_budget == 0 {
-            self.stop(StopReason::SignalingExpired);
-            return 0;
-        }
-        (wall_budget as u64)
-            .min(monotonic_budget)
-            .min(signal_budget)
     }
 
     pub fn accepted(&mut self, now: ClockSample) -> bool {
@@ -131,7 +125,7 @@ impl AuthorizationLease {
         if request_started_ms < self.last_fresh_ms {
             return true;
         }
-        if !is_fresh(request_started_ms, now.monotonic_ms) {
+        if !request_is_fresh(request_started_ms, now.monotonic_ms) {
             self.stop(StopReason::StaleResponse);
             return false;
         }
@@ -188,21 +182,12 @@ impl AuthorizationLease {
     }
 }
 
-fn is_fresh(request_ms: u64, current_ms: u64) -> bool {
-    current_ms
-        .checked_sub(request_ms)
-        .is_some_and(|age| age < SIGNAL_SILENCE_MS)
-}
-
 fn bounded_deadline(
     expires_ms: i64,
     phase: Phase,
     now: ClockSample,
 ) -> Result<(i64, u64), StopReason> {
-    let limit = match phase {
-        Phase::Requested => REQUEST_CAP_MS,
-        Phase::Accepted => ACCEPTED_CAP_MS,
-    };
+    let limit = authorization_cap_ms(phase);
     let deadline = expires_ms.min(now.wall_ms.saturating_add(limit));
     let duration = deadline.saturating_sub(now.wall_ms);
     if duration <= 0 {

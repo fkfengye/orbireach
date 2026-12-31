@@ -1,5 +1,8 @@
 //! 最小 C ABI。当前仅导出纯规则，不触发连接、不暴露私钥、不接入生产授权链。
 
+mod android_jni;
+mod session_budget;
+
 use orbireach_protocol::DeviceCode;
 
 #[no_mangle]

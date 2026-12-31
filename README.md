@@ -10,7 +10,7 @@ An open-source initiative for cross-platform, consent-based remote access and de
 
 - Windows 原生客户端、Go 权威身份与配对/逐次观看授权，已有回环及合成媒体回归。
 - Android 原生候选客户端已完成安装和 TLS 兼容层；真机 Wi-Fi 配对与手机观看尚未验收。
-- Rust-first Monorepo 已建立共享核心与平台端口；正式 C#/Java 客户端的核心迁移仍待完成。
+- Rust-first Monorepo 已建立共享核心与平台端口；Windows 29（C ABI）与 Android 30（JNI）已接入同一 Rust 设备码规则；四语言共享契约验收通过，Windows 2026-12-31 构建 01 已接入共享会话数值预算；其他共享规则仍待迁移。Android 30 已完成四 ABI 签名 APK 构建，尚未在手机上运行。
 - 功能冻结期间不增加远程输入、无人值守、公网穿透、TURN 或其他平台能力。
 
 ## Build on Windows x64

@@ -4,15 +4,15 @@
 
 | 目录 | 职责 | 当前状态 |
 |---|---|---|
-| core/protocol | Rust 协议类型、设备码与目录命令校验，未来 Protobuf 合同 | 纯逻辑及测试候选 |
-| core/session | 观看授权与双时钟预算状态机 | 纯逻辑及测试候选 |
+| core/protocol | Rust 协议类型、设备码与目录命令校验，未来 Protobuf 合同 | 设备码已接入 Windows 和 Android，其他契约为候选 |
+| core/session | 观看授权与双时钟预算状态机 | 24 场景、78 步契约通过；Windows 01 已接入纯时限预算 |
 | core/transport | 有界帧、传输端口 | 端口已定义，未接入 ICE/TURN |
 | core/codec | 编解码平台端口 | 未实现硬件编码 |
 | core/capture | 屏幕采集和独立控制授权接口 | 未实现采集/注入 |
 | core/crypto | 平台密钥身份接口 | 现有生产实现保持不变 |
-| core/ffi | C ABI 及跨语言测试 | 最小 ABI，未接入正式客户端 |
+| core/ffi | C ABI 及跨语言测试 | Windows C ABI 与 Android JNI 设备码集成 |
 | clients/desktop | Windows WinForms 与 WebView2 兼容适配 | 可构建，与旧流程兼容 |
-| clients/android | Android 原生客户端与应用内 TLS 兼容层 | 可构建；仍是目录与配对候选 |
+| clients/android | Android 原生客户端与应用内 TLS 兼容层 | 四 ABI 签名 APK 可构建；仍是目录与配对候选 |
 | clients/ios | iOS/iPadOS 原生壳边界 | 待实现 |
 | server/signaling-server | 现有 Go 控制面、领域和端口层，兼容 API | 已迁移完整源码 |
 | server/api-server | 独立账号和设备管理 API 服务边界 | 待拆分 |
@@ -32,3 +32,6 @@ Rust 核心不能反向依赖客户端或服务端运行时。客户端通过 FF
 - Windows：clients/desktop/build-windows.ps1；原 version 命名、产物目录不变。
 - Android：clients/android/build-apk.ps1；包名、签名与设备身份保留。
 - Rust：scripts/test-core.ps1 在 Windows 执行 fmt、test、clippy、DLL 构建和 C# 真实 ABI 对照。
+
+## 当前生产接入范围
+Windows 29 将设备码数字规则接入 Rust（`core/protocol` + `core/ffi`），构建统一编译并打包 DLL；C# 保留字符串解析和展示。Android 30 通过 JNI 接入相同数值规则并打包四 ABI 原生库；宿主 JVM 实际 JNI 和四语言共同向量均通过，尚未验证 Android 真机。Windows 2026-12-31 构建 01 已复用 Rust 纯会话预算与阶段上限；会话状态、身份与平台资源層仍保持原实现。其余会话、传输、编解码迁移尚未完成，无新增远程能力。

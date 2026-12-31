@@ -23,6 +23,7 @@ name = "orbireach-ffi"
 version = "0.1.0"
 dependencies = [
  "orbireach-protocol",
+ "orbireach-session",
 ]
 
 [[package]]

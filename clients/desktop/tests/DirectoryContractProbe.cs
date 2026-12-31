@@ -16,8 +16,10 @@ namespace RemoteLink
         private const string Expires = "2030-01-01T00:00:00Z";
         private static int passed;
 
-        public static int Main()
+        public static int Main(string[] args)
         {
+            if (args.Length != 1) throw new ArgumentException("Shared fixture path required");
+            SharedDirectoryContractProbe.Verify(args[0]);
             VerifyCommands();
             VerifyEnvelope();
             VerifyPeers();

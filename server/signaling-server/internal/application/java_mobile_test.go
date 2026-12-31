@@ -99,7 +99,12 @@ func TestJavaMobileDirectoryInterop(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	l.SetDeadline(time.Now().Add(20 * time.Second))
-	java := exec.CommandContext(ctx, "java", "-cp", cp, "MobileTransportProbe", csr, der, root, strings.Split(l.Addr().String(), ":")[1], route)
+	args := []string{}
+	if native := os.Getenv("ORBIREACH_JAVA_NATIVE_PATH"); native != "" {
+		args = append(args, "-Djava.library.path="+native)
+	}
+	args = append(args, "-cp", cp, "MobileTransportProbe", csr, der, root, strings.Split(l.Addr().String(), ":")[1], route)
+	java := exec.CommandContext(ctx, "java", args...)
 	var output, diagnostics bytes.Buffer
 	java.Stdout = &output
 	java.Stderr = &diagnostics

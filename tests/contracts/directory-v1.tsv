@@ -1,0 +1,56 @@
+# directory-v1 | device: type,name,valid,value | command: type,name,wire,desktopQueue,androidFactory,op,peer,fingerprint,proposal,session,kind,sdp
+# Android '-' means no equivalent factory; @ascii/@han expand v=0 plus fixed repeat count for unit tests only.
+device	first	1	100000000
+device	middle	1	123456789
+device	last	1	999999999
+device	zero_lead	0	012345678
+device	all_zero	0	000000000
+device	short	0	12345678
+device	long	0	1234567890
+device	empty	0	~
+device	space	0	123 56789
+device	hyphen	0	123-56789
+device	fullwidth	0	１２３４５６７８９
+device	arabic_indic	0	١٢٣٤٥٦٧٨٩
+device	letter	0	12345678a
+device	plus	0	+12345678
+device	nbsp	0	12345678 
+device	leading_space	0	 123456789
+command	poll	1	0	1	list	~	~	~	~	~	~
+command	poll_extra	0	0	-	list	~	~	~	dddddddddddddddddddddddddddddddd	~	~
+command	begin_ok	1	1	1	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	begin_peer_short	0	0	0	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	begin_peer_upper	0	0	0	begin	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	begin_fp_short	0	0	0	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	begin_fp_upper	0	0	0	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB	~	~	~	~
+command	begin_missing_fp	0	0	0	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	~	~	~	~	~
+command	begin_extra_proposal	0	0	-	begin	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccc	~	~	~
+command	approve_ok	1	1	1	approve	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccc	~	~	~
+command	reject_ok	1	1	1	reject	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccc	~	~	~
+command	approve_missing_proposal	0	0	0	approve	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	reject_upper_proposal	0	0	0	reject	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC	~	~	~
+command	approve_extra_peer	0	0	-	approve	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccc	~	~	~
+command	revoke_ok	1	1	1	revoke	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	revoke_non_hex	0	0	0	revoke	~	zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz	~	~	~	~
+command	revoke_extra_session	0	0	-	revoke	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	dddddddddddddddddddddddddddddddd	~	~
+command	view-ready	1	1	-	view-ready	~	~	~	~	~	~
+command	view-pause	1	1	-	view-pause	~	~	~	~	~	~
+command	view_ready_extra	0	0	-	view-ready	~	~	~	dddddddddddddddddddddddddddddddd	~	~
+command	view_request	1	1	-	view-request	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	view_request_missing_peer	0	0	-	view-request	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	~	~	~
+command	view-accept	1	1	-	view-accept	~	~	~	dddddddddddddddddddddddddddddddd	~	~
+command	view-reject	1	1	-	view-reject	~	~	~	dddddddddddddddddddddddddddddddd	~	~
+command	view-end	1	1	-	view-end	~	~	~	dddddddddddddddddddddddddddddddd	~	~
+command	view_end_short	0	0	-	view-end	~	~	~	ddddddddddddddddddddddddddddddd	~	~
+command	view_end_extra	0	0	-	view-end	~	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	~	dddddddddddddddddddddddddddddddd	~	~
+command	view_offer_min	1	1	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	v=0
+command	view_answer_min	1	1	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	answer	v=0
+command	view_candidate	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	candidate	v=0
+command	view_bad_prefix	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	V=0
+command	view_old_prefix	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	v=1
+command	view_empty_sdp	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	~
+command	sdp_ascii_exact	1	1	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	@ascii:59997
+command	sdp_ascii_over	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	@ascii:59998
+command	sdp_utf8_exact	1	1	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	@han:19999
+command	sdp_utf8_over	0	0	-	view-signal	~	~	~	dddddddddddddddddddddddddddddddd	offer	@han:20000
+command	unknown_operation	0	0	-	unknown	~	~	~	~	~	~

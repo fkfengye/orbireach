@@ -12,6 +12,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.orbireach.mobile.core.DirectoryCommand;
+import org.orbireach.mobile.core.SharedCore;
 
 /** 只接受目录与配对快照。所有校验完成后才允许 UI 读取，不发布部分结果。 */
 final class DirectorySnapshot {
@@ -114,7 +115,7 @@ final class DirectorySnapshot {
 
     private static String deviceCode(JSONObject item, String field) throws JSONException, ProtocolException {
         String code = text(item, field);
-        require(code.matches("[1-9][0-9]{8}"));
+        require(SharedCore.validDeviceCode(code));
         return code;
     }
 

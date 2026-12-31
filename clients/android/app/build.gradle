@@ -1,4 +1,5 @@
 plugins { id 'com.android.application' }
+def rustJniDir = providers.gradleProperty('orbireachRustJniDir').orElse(layout.buildDirectory.dir('orbireach-rust-jni').map { it.asFile.absolutePath })
 android {
     namespace 'org.orbireach.mobile'
     compileSdk 35
@@ -6,9 +7,10 @@ android {
         applicationId 'org.orbireach.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.3-dev-v2-integration'
+        versionCode 5
+        versionName '0.3-dev-rust-jni'
     }
+    sourceSets.main.jniLibs.srcDir(rustJniDir.get())
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
@@ -16,3 +18,13 @@ android {
 }
 
 dependencies { implementation 'org.conscrypt:conscrypt-android:2.10.0' }
+
+tasks.register('verifyRustJni') {
+    doLast {
+        ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'].each { abi ->
+            def library = file("${rustJniDir.get()}/${abi}/liborbireach_ffi.so")
+            if (!library.isFile()) throw new GradleException("Missing Rust JNI for ${abi}; run scripts/build/rust-android.ps1 first")
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'verifyRustJni' }

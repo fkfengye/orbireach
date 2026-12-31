@@ -7,10 +7,6 @@ namespace RemoteLink
     // 授权停止不可逆。新媒体事件不能刷新信令预算，只有匹配的最新服务端快照可以。
     internal sealed class SessionSafetyLease
     {
-        public const int SilenceLimitMs = 5000;
-        private const int RequestedAuthorizationLimitMs = 90000;
-        private const int AcceptedAuthorizationLimitMs = 1800000;
-
         private readonly Func<DateTimeOffset> wallClock;
         private readonly Func<long> monotonicClock;
         private readonly string sessionId;
@@ -60,7 +56,7 @@ namespace RemoteLink
             }
 
             phase = s.state;
-            int limit = phase == "requested" ? RequestedAuthorizationLimitMs : AcceptedAuthorizationLimitMs;
+            int limit = RustSessionBudget.AuthorizationCap(phase);
             SetDeadline(expires, lastWallTime, lastMonotonicTime, limit);
         }
 
@@ -96,8 +92,7 @@ namespace RemoteLink
 
         private static bool IsFreshRequest(long requestStarted, long currentTicks)
         {
-            return requestStarted <= currentTicks
-                && currentTicks - requestStarted < SilenceLimitMs;
+            return RustSessionBudget.IsFresh(requestStarted, currentTicks);
         }
 
         private void SetDeadline(DateTimeOffset expires, DateTimeOffset currentWall,
@@ -139,13 +134,11 @@ namespace RemoteLink
 
             long wallRemaining = MillisecondsBetween(authorizationDeadline, currentWall);
             long monotonicRemaining = monotonicDeadline - currentTicks;
-            long signalRemaining = SilenceLimitMs - (currentTicks - lastFreshSignal);
-            long remaining = Math.Min(Math.Min(wallRemaining, monotonicRemaining), signalRemaining);
+            int remaining = RustSessionBudget.Remaining(wallRemaining, monotonicRemaining,
+                lastFreshSignal, currentTicks);
+            if (remaining > 0) return remaining;
 
-            if (remaining > 0) return (int)remaining;
-
-            Stop(wallRemaining <= 0 || monotonicRemaining <= 0
-                ? "authorization expired" : "signaling lease expired");
+            Stop(RustSessionBudget.Failure(remaining));
             return 0;
         }
 
@@ -194,7 +187,7 @@ namespace RemoteLink
             if (phase == "requested" && nextPhase == "accepted")
             {
                 phase = "accepted";
-                SetDeadline(expires, currentWall, currentTicks, AcceptedAuthorizationLimitMs);
+                SetDeadline(expires, currentWall, currentTicks, RustSessionBudget.AuthorizationCap(nextPhase));
                 return;
             }
 
