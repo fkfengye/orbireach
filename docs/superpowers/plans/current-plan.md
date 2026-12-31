@@ -3,7 +3,7 @@
 **更新日期：2026-12-31（北京时间）**
 
 - 源码基线：`488e8b2`（已合入 GitHub main）
-- 当前工作分支：`feature/art_base_20261231_v1`（基线 `1d3ddc8`；本轮提交纳入 G1-01 与 G1-02，推送目标为 origin 同名 feature 分支，不合并 main）
+- 当前工作分支：`feature/art_base_20261231_v1`（基线 `9a328b4`；本轮提交纳入 G1-03，推送同名 feature 分支，不合并 main）
 - 当前目标：Rust-first 分层工程的等价重构与代码质量整改，功能暂缓。
 
 ## 任务状态与验收
@@ -15,7 +15,7 @@
 | R2 | 四语言共享协议契约 | 已完成 | 54 条向量、229 项判定，Go/Rust/C#/Java 一致。[契约](archive/2026-12-30-OrbiReach-shared-protocol-contract.md) |
 | R3 | 会话租约契约与数值预算迁移 | 已完成 | 24 场景、78 步；Windows 01 实际 DLL、延迟响应、亚毫秒边界、13 合成媒体、8 观看、21 登录/配对回归。[基线](archive/2026-12-31-OrbiReach-shared-session-contract.md) · [FFI 验收](archive/2026-12-31-OrbiReach-session-budget-ffi.md) |
 | R4 | 统一会话状态转换纯业务规则 | 已完成 | 33 场景/101 步迁移前后及真实 DLL 一致；独立 ABI 拒绝旧库。平台身份/时钟/期限存储/资源不迁移。[方案](../specs/2026-12-31-OrbiReach-session-observation-design.md) · [验收](archive/2026-12-31-OrbiReach-session-observation-implementation.md) |
-| R5 | Windows 剩余代码质量整改 | 进行中 | R5-A 登录窗口（34 项）、R5-B 证书中心（44 项）、R5-C 本地实验进程（52 项）、R5-D 审批窗口（20 项）、R5-E1 媒体适配（42 项）已完成；全仓 106 超长行/16 标记。[登录验收](archive/2026-12-31-OrbiReach-identity-login-refactor-implementation.md) · [证书验收](archive/2026-12-31-OrbiReach-certificate-center-refactor-implementation.md) · [进程验收](archive/2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md) · [审批验收](archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md) · [媒体验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。下一步 R5-E2 诊断与服务信任。 |
+| R5 | Windows 本阶段代码质量整改 | 已完成 | R5-A 登录窗口（34 项）、R5-B 证书中心（44 项）、R5-C 本地实验进程（52 项）、R5-D 审批窗口（20 项）、R5-E1 媒体适配（42 项）、R5-E2 诊断与服务信任（24 项）已完成；全仓 84 超长行/8 标记。[登录验收](archive/2026-12-31-OrbiReach-identity-login-refactor-implementation.md) · [证书验收](archive/2026-12-31-OrbiReach-certificate-center-refactor-implementation.md) · [进程验收](archive/2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md) · [审批验收](archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md) · [媒体验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md) · [诊断验收](archive/2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)。下一步 R6-A Go 领域与适配器治理；剩余债务仍需清理。 |
 | R6 | Go/Android 其余模块治理 | 待开始 | 消除重复、依赖注入、失败分类及结构化诊断；逐模块回归。 |
 | R7 | 真实 Windows/Honor V9 互联验收 | 暂缓 | 当前优先重构；新版真机安装运行、配对与观看尚未验证，恢复联调后单独验收。 |
 | R8 | 其他平台、公网穿透、中继及高阶功能 | 冻结 | 当前接口和工程边界不等于完整实现；恢复开发前按优先级评审。 |
@@ -23,7 +23,7 @@
 ## 最近已核验
 
 - 源码提交 `488e8b2` 已合入主干。Go 全量/vet、Rust 16 单测 + 2 共享集成、fmt/Clippy、四语言回归与运行时清单通过。
-- R4 增量：Rust 19 单测 + 2 共享集成、fmt/Clippy、Go 全量/vet、Android 四目标检查、宿主 JVM 与原生合成媒体回归通过。R5-A/B/C/D/E1 登录、证书中心、实验进程、审批窗口与媒体适配整改完成，最新 Windows ZIP：`releases/windows/x64/dist-v6.12.31.08-dev-media-lifecycle-ui.zip`；同名 `artifacts/windows/x64/` 子目录内有可运行 EXE。
+- R4 增量：Rust 19 单测 + 2 共享集成、fmt/Clippy、Go 全量/vet、Android 四目标检查、宿主 JVM 与原生合成媒体回归通过。R5-A/B/C/D/E1/E2 登录、证书中心、实验进程、审批窗口、媒体适配与诊断服务信任整改完成，最新 Windows ZIP：`releases/windows/x64/dist-v6.12.31.09-dev-diagnostic-trust.zip`；同名 `artifacts/windows/x64/` 子目录内有可运行 EXE。
 - 最新 Android APK：`releases/android/universal/dist-v6.12.30.30-dev-rust-jni.apk`。四 ABI、v2/v3 签名和 64 位 ELF/ZIP 16 KB 静态检查通过；未验证 Android 真机运行。
 
 - 设备交互说明：新增[跨平台设备交互模式图解（HTML）](../specs/2026-12-31-OrbiReach-跨平台设备交互模式图解.html)，8 张图，区分当前验证与未来目标；不改变研发计划和功能冻结范围。
@@ -37,7 +37,7 @@
 | 分组 | 工期估算 | 工作项 | 阶段验收 / 交付物 | 状态 |
 | --- | --- | --- | --- | --- |
 | G0 基线 | 当天 | 整体提交 R4、R5-A/B/C、文档整理和交互设计；记录分支、测试、产物 | 本地提交可追溯，工作树干净；不默认推送或合并 | 已完成 |
-| G1 架构质量收口 | 3–6 工作日 | R5-D 审批窗口；R5-E Windows 剩余媒体和诊断职责；R6-A Go 领域、端口、错误与可观测性；R6-B Android UI/网络、状态与资源清理；R6-C 跨端契约与 CI 质量门禁 | 五维质量审查报告；核心规则覆盖目标 ≥80%；格式、静态检查、契约、构建与回归通过；保留行为与权限边界 | 进行中（2/6） |
+| G1 架构质量收口 | 3–6 工作日 | R5-D 审批窗口；R5-E Windows 剩余媒体和诊断职责；R6-A Go 领域、端口、错误与可观测性；R6-B Android UI/网络、状态与资源清理；R6-C 跨端契约与 CI 质量门禁 | 五维质量审查报告；核心规则覆盖目标 ≥80%；格式、静态检查、契约、构建与回归通过；保留行为与权限边界 | 进行中（3/6） |
 | G2 局域网最小闭环 | 5–10 工作日 | R7-A Honor V9 新版安装兼容验收；R7-B 双端在线发现及独立配对；R7-C 真实经同意的测试画面观看；R7-D 停止、拒绝、断开、复连及性能验收 | 手机与 Windows 真机相互发现；经用户确认的实际非敏感观看、退出和错误反馈可演示；记录实际延迟与兼容性，不用合成测试替代 | 待恢复功能开发 |
 | G3 普通用户体验与多设备 | 5–10 工作日 | 统一首页、设备码、在线状态和连接反馈；账号与设备生命周期技术方案；设备列表、管理与撤销、独立会话 | 无需普通用户处理证书或 IP；设备归属不等于会话授权；别名、撤销和独立终止验收 | 依赖 G2 |
 | G4 合规跨网络连接 | 8–15 工作日 | LAN/VPN/P2P/Relay 路径设计；受控测试环境的跨网可用性、端到端保护、断网回退与服务端运维；部署和成本验收 | 仅在自有或已授权网络和设备中验证；跨网络与中继不可用时明确失败；对端身份与本次授权不变 | 依赖 G3 |
@@ -57,8 +57,8 @@
 | G0-03 | 统一提交与建立实时排期 | 0.1 | G0-02 | 中文提交、工作树干净、可定位基线 | 已完成 |
 | G1-01 / R5-D | 审批窗口布局和确认状态拆分 | 0.5–1 | G0-03 | 两类审批保留明确确认、拒绝、过期；布局对照 | 已完成：20 检查、3 布局一致 |
 | G1-02 / R5-E1 | 整理 Windows 媒体适配职责 | 0.5–1 | G1-01 | 合成媒体行为等价、生命周期测试通过 | 已完成：42 检查及 08 包回归 |
-| G1-03 / R5-E2 | 分离 Windows 诊断、服务信任和异常边界 | 0.5–1 | G1-02 | 失败分类、结构化日志、不吞异常；回归通过 | 下一任务 |
-| G1-04 / R6-A | 梳理 Go 服务端剩余领域/应用/适配器职责 | 0.5–1 | G1-03 | 全量 Go 测试与 vet，无权限变更 | 待开始 |
+| G1-03 / R5-E2 | 分离 Windows 诊断、服务信任和异常边界 | 0.5–1 | G1-02 | 失败分类、结构化日志、不吞异常；回归通过 | 已完成：24 检查及 09 包回归 |
+| G1-04 / R6-A | 梳理 Go 服务端剩余领域/应用/适配器职责 | 0.5–1 | G1-03 | 全量 Go 测试与 vet，无权限变更 | 下一任务 |
 | G1-05 / R6-B | 梳理 Android UI、连接、状态与资源生命周期 | 0.5–1 | G1-04 | 宿主契约、4 ABI、签名及原权限清单通过 | 待开始 |
 | G1-06 / R6-C | 统一质量门禁与重构阶段验收 | 0.5–1 | G1-05 | 核心覆盖率、零警告目标、契约与构建证据；明确剩余欠债 | 待开始 |
 | G2-01 / R7-A | 梳理 Honor V9 实际环境和安装验收 | 0.5–1 | G1-06、恢复联调批准 | 新版 APK、兼容 API、保留旧设备身份；真机启动 | 暂缓 |
@@ -92,7 +92,7 @@
 ### G1 当前执行队列
 
 1. R5-D：已完成审批窗口布局、确认与期限规则分离。详见[技术方案](../specs/2026-12-31-OrbiReach-approval-dialog-refactor-design.md)和[验收](archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md)。
-2. R5-E1：已完成媒体适配、协议和生命周期整改；[方案](../specs/2026-12-31-OrbiReach-media-adapter-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。R5-E2 继续 Windows 诊断与服务信任整改。
+2. R5-E1：已完成媒体适配、协议和生命周期整改；[方案](../specs/2026-12-31-OrbiReach-media-adapter-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。R5-E2：已完成诊断、服务信任与异常边界整改；[方案](../specs/2026-12-31-OrbiReach-diagnostic-trust-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)。
 3. R6-A：Go 服务端领域职责、错误分类、资源释放、结构化日志；全量测试与 vet。
 4. R6-B：Android UI、协议、连接及生命周期职责，使依赖可替换；宿主回归、四 ABI 构建，真机安装不在本组。
 5. R6-C：跨端契约、关键算法覆盖率、格式/静态检查、配置与构建矩阵；列清欠债及明确豁免。
@@ -106,4 +106,4 @@
 3. 执行相关单元、契约、静态检查及客户端真实入口回归，不以合成媒体或模拟测试冒充真机。
 4. 更新任务状态、证据、产物、Git 状态、阻塞及下一步；详细历史执行记录归档。提交/推送按用户明确要求执行。
 
-**下一步：G1-03 / R5-E2 Windows 诊断、服务信任与异常边界。** 36 项中已完成 5 项，G1 已完成 2/6。只做行为等价重构和安全边界回归，不增加实际捕获、远程操作或公网能力。
+**下一步：G1-04 / R6-A Go 服务端领域、应用、适配器职责整改。** 36 项中已完成 6 项，G1 已完成 3/6。只做行为等价重构和安全边界回归，不增加实际捕获、远程操作或公网能力。

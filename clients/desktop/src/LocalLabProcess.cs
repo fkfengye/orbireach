@@ -94,9 +94,10 @@ namespace RemoteLink
             return result;
         }
 
-        internal Task WriteLine(string value)
+        internal Task WriteLine(string value, int maxLength = LineLimit)
         {
-            if (String.IsNullOrEmpty(value) || value.Length > LineLimit)
+            if (maxLength <= 0 || maxLength > 32768) throw new ArgumentOutOfRangeException("maxLength");
+            if (String.IsNullOrEmpty(value) || value.Length > maxLength)
                 throw new InvalidDataException("Invalid lab request");
             return Timed(() => { input.WriteLine(value); return true; }, IoLimit, "write");
         }
@@ -120,22 +121,41 @@ namespace RemoteLink
             return line.ToString();
         }
 
-        internal Task<string> ReadLine()
+        internal Task<string> ReadLine(int timeout = IoLimit)
         {
-            return Timed(ReadBoundedLine, IoLimit, "read");
+            return Timed(ReadBoundedLine, timeout, "read");
         }
 
-        internal async Task RequireCleanExit()
+        private string ReadBoundedOutput(int limit)
+        {
+            var value = new StringBuilder(512);
+            int next;
+            while ((next = output.Read()) != -1)
+            {
+                if (value.Length >= limit) throw new InvalidDataException("Helper output too large");
+                value.Append((char)next);
+            }
+            if (value.Length == 0) throw new InvalidDataException("Empty helper output");
+            return value.ToString();
+        }
+
+        internal Task<string> ReadOutput(int limit, int timeout)
+        {
+            if (limit <= 0 || limit > LineLimit) throw new ArgumentOutOfRangeException("limit");
+            return Timed(() => ReadBoundedOutput(limit), timeout, "read_output");
+        }
+
+        internal async Task RequireCleanExit(int exitLimit = ExitLimit)
         {
             int code = await Timed(() =>
             {
-                if (!child.WaitForExit(ExitLimit))
+                if (!child.WaitForExit(exitLimit))
                 {
                     diagnostics.Report("lab_process", "exit_timeout");
                     throw new TimeoutException("Local lab did not exit");
                 }
                 return child.ExitCode;
-            }, ExitLimit + CleanupLimit, "wait_exit").ConfigureAwait(false);
+            }, exitLimit + CleanupLimit, "wait_exit").ConfigureAwait(false);
             if (code != 0) throw new InvalidDataException("Local lab failed");
         }
 

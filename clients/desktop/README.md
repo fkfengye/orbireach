@@ -70,3 +70,7 @@ Windows 29 起，构建需要可用的 x64 Windows Rust 工具链，由 `scripts
 ### 媒体适配职责回归（G1-02）
 
 运行 `powershell -NoProfile -File clients/desktop/test-media-startup.ps1 -OutputName dist-v6.12.31.08-dev-media-lifecycle-ui`，验证双阶段启动关闭、期限、协议及 UI 回调；实际合成媒体仍以既有 watchdog/认证观看测试为准。[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。
+
+### 诊断与服务信任职责回归（G1-03）
+
+运行 `powershell -NoProfile -File clients/desktop/test-diagnostic-boundary.ps1` 验证 UI 错误/取消、公共回执、有界子进程和隐私。真实回环验收运行 `test-status-diagnostic.ps1` 与 `test-service-trust.ps1`，可用 `-OutputName dist-v6.12.31.09-dev-diagnostic-trust` 核验指定包的实际辅助程序。详见[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)。

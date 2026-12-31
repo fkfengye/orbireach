@@ -34,3 +34,5 @@
 - [G1-01 / R5-D Windows 审批窗口职责拆分](2026-12-31-OrbiReach-approval-dialog-refactor-design.md)
 
 - [G1-02 / R5-E1 Windows 媒体适配职责拆分](2026-12-31-OrbiReach-media-adapter-refactor-design.md)
+
+- [G1-03 / R5-E2 Windows 诊断与服务信任职责拆分](2026-12-31-OrbiReach-diagnostic-trust-refactor-design.md)
