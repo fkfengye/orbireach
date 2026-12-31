@@ -49,3 +49,5 @@
 - [G1-05 / R6-B Android 生命周期验收](2026-12-31-OrbiReach-android-lifecycle-refactor-implementation.md)
 
 - [G1-06 / R6-C 统一质量门禁与重构验收](2026-12-31-OrbiReach-quality-gate-implementation.md)
+
+- [G2-01 荣耀 V9 真机启动及自检验收](2026-12-31-OrbiReach-honor-v9-installation-preflight.md)

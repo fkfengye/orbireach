@@ -55,8 +55,19 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
         }
         String note = "Android API  " + android.os.Build.VERSION.SDK_INT
                 + "\nABI  " + android.text.TextUtils.join(", ", android.os.Build.SUPPORTED_ABIS)
-                + "\nTLS 1.3  " + tls + "\n本机检测结果不代表已连接电脑。";
+                + "\nTLS 1.3  " + tls + "\nWi-Fi IPv4  " + checkedWifiAddress()
+                + "\n本机检测结果不代表已连接电脑。";
         screen.showDeviceCheck(note);
+    }
+
+    private String checkedWifiAddress() {
+        try {
+            String address = WifiAddressCheck.read();
+            return address.isEmpty() ? "未检测到私有 IPv4" : address;
+        } catch (java.net.SocketException | SecurityException unavailable) {
+            diagnostics.report("device_check", "NETWORK", "wifi_address_unavailable", System.nanoTime(), unavailable);
+            return "无法读取";
+        }
     }
 
     private void showEnrollmentStatus(String message) {

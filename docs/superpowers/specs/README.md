@@ -42,3 +42,11 @@
 - [G1-05 / R6-B Android 生命周期职责拆分](2026-12-31-OrbiReach-android-lifecycle-refactor-design.md)
 
 - [G1-06 / R6-C 统一质量门禁设计](2026-12-31-OrbiReach-quality-gate-design.md)
+
+- [G2-01 荣耀 V9 真机安装兼容验收方案](2026-12-31-OrbiReach-honor-v9-installation-acceptance-design.md)
+
+- [G2-02 局域网联调前置检查方案](2026-12-31-OrbiReach-lan-acceptance-preflight-design.md)
+
+- [OrbiReach 客户端交互与视觉设计参考（UU 远程）](2026-12-31-OrbiReach-client-ux-reference-design.md)
+
+- [OrbiReach 双端客户端交互原型（HTML）](2026-12-31-OrbiReach-双端客户端交互原型.html)

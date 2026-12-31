@@ -7,8 +7,8 @@ android {
         applicationId 'org.orbireach.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName '0.3-dev-android-quality'
+        versionCode 7
+        versionName '0.3-dev-lan-device-check'
     }
     sourceSets.main.jniLibs.srcDir(rustJniDir.get())
     compileOptions {

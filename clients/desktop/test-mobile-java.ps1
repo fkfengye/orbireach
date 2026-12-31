@@ -12,6 +12,10 @@ $env:ORBIREACH_JAVA_NATIVE_PATH=$out
 $files=Get-ChildItem -LiteralPath 'clients/android/app/src/main/java/org/orbireach/mobile/core' -Filter '*.java' | ForEach-Object FullName
 # 探针与当前 JVM 同版本，Android 的 Java 8 API 兼容性由构建脚本使用 android.jar 单独检查。
 $compilerOptions=@('-Xlint:all','-Werror','-encoding','UTF-8')
+javac @compilerOptions -d $out clients/android/app/src/main/java/org/orbireach/mobile/WifiAddressCheck.java clients/android/tests/WifiAddressProbe.java
+if($LASTEXITCODE -ne 0){throw 'Wi-Fi address diagnostic compile failed'}
+java -cp $out org.orbireach.mobile.WifiAddressProbe
+if($LASTEXITCODE -ne 0){throw 'Wi-Fi address diagnostic test failed'}
 javac @compilerOptions -d $out $files clients/android/tests/MobileTransportProbe.java clients/android/tests/SharedCoreJniProbe.java clients/android/tests/DirectoryWireProbe.java
 if($LASTEXITCODE -ne 0){throw 'Portable mobile Java compile failed'}
 java -cp $out org.orbireach.mobile.core.DirectoryWireProbe

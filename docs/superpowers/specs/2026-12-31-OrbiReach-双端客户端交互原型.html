@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<!-- sfh:v2 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbiReach 寰达 · 双端客户端交互原型</title>
+<meta name="description" content="参考 UU 远程操作逻辑，设计原创原生客户端视觉与授权体验。">
+<style>
+:root{
+  --bg:#fbfaf7; --bg-soft:#f4f2ec; --card:#fffefb;
+  --text:#1c1c1a; --text-2:#55574f; --text-3:#6f7268;
+  --line:#e5e2d9; --line-strong:#cdc9be;
+  --accent:#1c5c86; --accent-soft:#e8f0f6;
+  --code-bg:#f3f1ea; --row-hover:#f7f5ef; --grid:rgba(28,28,26,.05);
+  --warn-bg:#fbf3e2; --warn-line:#e0c58a; --warn-text:#6b4a08;
+  --danger-bg:#fbeeec; --danger-line:#e0b4ae; --danger-text:#8a3229;
+  --ok-bg:#ecf5ee; --ok-line:#b4d3bd; --ok-text:#225f3e;
+  --f-blue-f:#e9f0f5; --f-blue-s:#8fadc4; --f-blue-t:#12405c;
+  --f-amber-f:#faf0da; --f-amber-s:#d9a441; --f-amber-t:#5e3f0a;
+  --f-gray-f:#f0eee7; --f-gray-s:#a9a79e; --f-gray-t:#2a2a27;
+  --f-red-f:#f7e9e7; --f-red-s:#c25a55; --f-red-t:#8a2f28;
+  --r-sm:4px; --r-md:8px; --r-lg:12px;
+  --sh-1:0 1px 2px rgba(28,28,26,.05); --sh-2:0 2px 12px -4px rgba(28,28,26,.12);
+  --font-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --content-w:780px; --toc-w:180px; --toc-left:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#131518; --bg-soft:#1a1c20; --card:#191c20;
+    --text:#e9eae6; --text-2:#a9ada6; --text-3:#7e827c;
+    --line:#272a2f; --line-strong:#3a3e44;
+    --accent:#79b4dd; --accent-soft:#152b3a;
+    --code-bg:#1f2226; --row-hover:#1e2126; --grid:rgba(233,234,230,.055);
+    --warn-bg:#2a2519; --warn-line:#4a3f24; --warn-text:#d9bd7e;
+    --danger-bg:#2b1c1b; --danger-line:#4d2d2b; --danger-text:#e6a9a2;
+    --ok-bg:#15261c; --ok-line:#2d4a38; --ok-text:#9ed4b5;
+    --f-blue-f:#12283c; --f-blue-s:#4a8cc7; --f-blue-t:#b5d4f4;
+    --f-amber-f:#2a2114; --f-amber-s:#c08a2e; --f-amber-t:#f0cf94;
+    --f-gray-f:#24241f; --f-gray-s:#7a776d; --f-gray-t:#d3d1c7;
+    --f-red-f:#2b1c1b; --f-red-s:#d9706e; --f-red-t:#f3b3ae;
+    --sh-1:0 1px 2px rgba(0,0,0,.4); --sh-2:0 2px 14px -4px rgba(0,0,0,.6);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  font-size:16.5px;line-height:1.78;-webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:1px;background:var(--line);z-index:98;pointer-events:none}
+.progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:99;transition:width .1s linear}
+.wrap{width:100%;max-width:var(--content-w);margin:0 auto;padding:0 32px}
+header.hero{position:relative;padding:72px 0 36px;border-bottom:0}
+header.hero::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:190px;z-index:0;pointer-events:none;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;
+  -webkit-mask-image:linear-gradient(180deg,#000,transparent);
+  mask-image:linear-gradient(180deg,#000,transparent);
+}
+header.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);pointer-events:none}
+header.hero > *{position:relative;z-index:1}
+.kicker{position:relative;margin:0 0 18px;padding-left:14px;font-family:var(--font-mono);font-size:12px;line-height:1.6;letter-spacing:.16em;color:var(--accent);font-weight:600}
+.kicker::before{content:"";position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;background:var(--accent)}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.16;margin:0 0 16px;font-weight:660;letter-spacing:-.012em}
+h1:focus{outline:none}
+.sub{font-size:18px;color:var(--text-2);margin:0 0 22px;line-height:1.65}
+.statusbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11.5px;line-height:1.6;letter-spacing:.04em;padding:4px 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);color:var(--text-2);background:var(--bg-soft)}
+.pill::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--text-3)}
+.pill.warn{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn-text)}
+.pill.warn::before{background:var(--f-amber-s)}
+.pill.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-text)}
+.pill.ok::before{background:var(--ok-text)}
+.meta{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.02em;color:var(--text-3);margin:0}
+nav.toc{margin:28px 0 12px;padding:2px 0 2px 18px;background:none;border:0;border-left:1px solid var(--line-strong);border-radius:0}
+nav.toc .toc-label{margin:0 0 8px;font-family:var(--font-mono);font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--text-3)}
+nav.toc ol{list-style:none;margin:0;padding-left:0;font-size:14.5px;line-height:1.5;color:var(--text-2)}
+nav.toc li{list-style:none}
+nav.toc a{display:block;min-height:40px;padding:9px 0;color:var(--text-2);text-decoration:none;transition:color .15s ease}
+nav.toc a:hover{color:var(--accent)}
+@media (min-width:700px){
+  html[data-toc="inline"] nav.toc ol{columns:2;column-gap:32px}
+  html[data-toc="inline"] nav.toc li{break-inside:avoid}
+}
+
+html[data-toc="float"] nav.toc{position:fixed;top:50%;transform:translateY(-50%);left:var(--toc-left);width:var(--toc-w);margin:0;padding:0;background:none;border:0;border-radius:0;max-height:calc(100vh - 112px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+html[data-toc="float"] nav.toc .toc-label{margin:0 0 10px;padding-left:13px;letter-spacing:.16em}
+html[data-toc="float"] nav.toc ol{margin:0;padding:0;line-height:1.5;counter-reset:toc}
+html[data-toc="float"] nav.toc li{counter-increment:toc;margin:0}
+html[data-toc="float"] nav.toc a{position:relative;display:block;min-height:0;padding:6px 0 6px 25px;border-left:2px solid var(--line);font-size:13px;line-height:1.55;color:var(--text-2)}
+html[data-toc="float"] nav.toc a::before{content:counter(toc,decimal-leading-zero);position:absolute;left:8px;top:6px;font-family:var(--font-mono);font-size:11px;line-height:1.55;letter-spacing:0;color:var(--text-3);opacity:.65}
+html[data-toc="float"] nav.toc a:hover{color:var(--text);border-left-color:var(--line-strong)}
+html[data-toc="float"] nav.toc li.active a{color:var(--accent);border-left-color:var(--accent);font-weight:600;background:linear-gradient(90deg,var(--accent-soft),transparent 72%)}
+html[data-toc="float"] nav.toc li.active a::before{color:var(--accent);opacity:1}
+html[data-toc="float"] main{padding-top:44px}
+
+.width-ctl{position:fixed;top:14px;right:16px;z-index:30;display:flex;align-items:center;gap:2px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:var(--sh-1);opacity:.62;transition:opacity .18s ease}
+.width-ctl:hover,.width-ctl:focus-within{opacity:1}
+.width-ctl span{padding:0 6px 0 4px;font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;color:var(--text-3)}
+.width-ctl button{font:inherit;font-size:12.5px;line-height:1.4;padding:4px 9px;background:none;border:none;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer;transition:color .15s ease,background .15s ease,box-shadow .15s ease}
+.width-ctl button:hover{background:var(--bg-soft);color:var(--text)}
+.width-ctl button[aria-pressed="true"]{background:transparent;color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
+main{padding:8px 0 60px}
+section,h2{scroll-margin-top:32px}
+h2{position:relative;font-size:25px;line-height:1.35;margin:64px 0 20px;font-weight:640;letter-spacing:-.008em;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h2::before{content:"";display:block;height:1px;margin-bottom:10px;background:linear-gradient(90deg,var(--line-strong),transparent)}
+h2::after{content:"";position:absolute;left:0;bottom:-6px;width:44px;height:2px;background:var(--accent)}
+h3{font-size:16.5px;line-height:1.5;margin:30px 0 10px;font-weight:620;padding-left:11px;border-left:2px solid var(--line-strong)}
+p{margin:0 0 20px}
+.lead{font-size:17.5px;line-height:1.8}
+::selection{background:var(--accent-soft);color:var(--text)}
+code{font-family:var(--font-mono);font-size:.88em;background:transparent;border:1px solid var(--line);padding:1px 5px;border-radius:var(--r-sm);color:var(--text)}
+strong{font-weight:600}
+em{font-style:normal;color:var(--accent);font-weight:600}
+figure{position:relative;margin:28px 0;padding:22px 22px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);overflow:hidden;transition:border-color .15s ease,box-shadow .15s ease}
+figure::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;background-clip:padding-box;opacity:.55}
+figure > *{position:relative;z-index:1}
+figure svg{display:block;width:100%;height:auto}
+figcaption{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--text-3);text-align:left;line-height:1.6}
+figure.lb-on{cursor:zoom-in}
+figure.lb-on:hover{border-color:var(--line-strong);box-shadow:var(--sh-2)}
+figure.lb-on:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+figure.lb-on::after{content:"⤢";position:absolute;top:10px;right:12px;z-index:2;font-size:13px;line-height:1;color:var(--text-3);opacity:0;transition:opacity .15s ease;pointer-events:none}
+figure.lb-on:hover::after,figure.lb-on:focus-visible::after{opacity:.85}
+dialog.lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,rgba(34,38,46,.9),rgba(6,8,11,.97));color:#eef2f6;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+dialog.lightbox::backdrop{background:rgba(3,5,8,.45)}
+.lb-shell{position:relative;height:100%}
+.lb-stage{position:absolute;inset:0;overflow:hidden;overscroll-behavior:contain;cursor:grab;touch-action:none;user-select:none}
+.lb-stage.is-dragging{cursor:grabbing}
+.lb-stage:focus-visible{outline:2px solid rgba(255,255,255,.32);outline-offset:-3px}
+.lb-stage svg{position:absolute;left:50%;top:50%;width:680px;height:auto;max-width:none;margin:0;transform-origin:center;will-change:transform;background:var(--bg);border-radius:4px;box-shadow:0 26px 72px rgba(0,0,0,.68),0 4px 18px rgba(0,0,0,.45);pointer-events:none;user-select:none}
+.lb-stage svg text{font-family:inherit}
+.lb-stage svg text.m{font-family:var(--font-mono)}
+.lb-header{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;pointer-events:none}
+.lb-title{max-width:min(58vw,620px);padding:9px 14px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(18,21,26,.55);color:#dfe6ee;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.38);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.lb-close{pointer-events:auto;display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(24,27,33,.88);color:#e8edf3;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);transition:background .18s ease,transform .18s ease,border-color .18s ease}
+.lb-close svg{width:20px;height:20px}
+.lb-close:hover{background:rgba(52,57,66,.96);border-color:rgba(255,255,255,.28);transform:translateY(-1px)}
+.lb-hint{position:absolute;z-index:2;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 13px;border-radius:999px;background:rgba(16,19,24,.6);color:rgba(226,233,241,.66);font-size:11px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.lb-hint.is-visible{opacity:1}
+.lb-toolbar{position:absolute;z-index:3;left:50%;bottom:26px;transform:translateX(-50%);pointer-events:none}
+.lb-tools{display:flex;align-items:center;gap:2px;pointer-events:auto;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(20,23,28,.9);box-shadow:0 14px 40px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lb-tools button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:#d9e0e8;cursor:pointer;transition:background .16s ease,color .16s ease,transform .16s ease}
+.lb-tools button svg{width:19px;height:19px}
+.lb-tools button:hover{background:rgba(255,255,255,.13);color:#fff;transform:translateY(-1px)}
+.lb-tools button:active{transform:translateY(0) scale(.94)}
+.lb-tools button:focus-visible{outline:2px solid rgba(160,200,255,.8);outline-offset:3px}
+.lb-divider{width:1px;height:20px;margin:0 5px;background:rgba(255,255,255,.14)}
+.lb-level{min-width:52px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:#e4eaf1;letter-spacing:.02em;user-select:none}
+@media (prefers-reduced-motion:reduce){.lb-close,.lb-tools button,.lb-hint{transition:none}}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:22px 0;font-size:14.5px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-1);overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-weight:600;font-size:12px;line-height:1.5;color:var(--text-3);letter-spacing:.08em;background:var(--bg-soft);padding:10px 14px;border-bottom:1px solid var(--line-strong)}
+td:first-child{font-weight:600;color:var(--text)}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--row-hover)}
+tbody tr:hover td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+table code{font-size:12.5px}
+pre{margin:22px 0;padding:14px 16px;background:var(--code-bg);border:1px solid var(--line);border-radius:var(--r-md);overflow-x:auto;font-family:var(--font-mono);font-size:13px;line-height:1.72;tab-size:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+pre code{background:none;border:0;padding:0;font-size:inherit;border-radius:0}
+pre.term{background:var(--bg-soft);border-left:3px solid var(--line-strong);font-size:13px;line-height:1.85;white-space:pre-wrap}
+pre.term b{color:var(--ok-text);font-weight:500}
+pre.term i{color:var(--danger-text);font-style:normal}
+pre.term u{color:var(--warn-text);text-decoration:none}
+@media (prefers-color-scheme: dark){
+  pre{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+}
+.callout{margin:26px 0;padding:16px 20px;background:var(--bg-soft);border:1px solid var(--line);border-left:3px solid var(--warn-line);border-radius:4px 8px 8px 4px;font-size:14.8px;line-height:1.75;color:var(--text)}
+.callout p:last-child{margin-bottom:0}
+.callout strong{color:inherit}
+.callout>strong:first-child{color:var(--warn-text)}
+.callout.danger{background:var(--bg-soft);border-left-color:var(--danger-line);color:var(--text)}
+.callout.danger>strong:first-child{color:var(--danger-text)}
+.callout.ok{background:var(--bg-soft);border-left-color:var(--ok-line);color:var(--text)}
+.callout.ok>strong:first-child{color:var(--ok-text)}
+ul.plain{margin:0 0 20px;padding-left:22px}
+ul.plain li{margin-bottom:10px}
+ol.steps{margin:0 0 20px;padding-left:24px}
+ol.steps li{margin-bottom:14px;padding-left:4px}
+ol.steps li::marker{font-family:var(--font-mono);color:var(--accent);font-size:.92em}
+footer{position:relative;border-top:1px solid var(--line-strong);padding:32px 0 88px;font-size:12.5px;color:var(--text-3);line-height:1.8}
+footer p{margin:0 0 12px}
+footer p:last-child{margin-bottom:0}
+
+/* 回到顶部：图纸化的方形浮钮，随滚动迟滞显隐 */
+.to-top{position:fixed;right:24px;bottom:24px;z-index:40;width:44px;height:44px;display:grid;place-items:center;padding:0;background:var(--card);color:var(--text-2);border:1px solid var(--line-strong);border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.10);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s,color .15s ease,border-color .15s ease,background .15s ease}
+.to-top.is-visible{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.to-top:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
+.to-top:active{transform:scale(.96)}
+.to-top svg{display:block;width:20px;height:20px}
+@media (prefers-color-scheme: dark){
+  .to-top{box-shadow:0 6px 20px rgba(0,0,0,.5)}
+}
+:where(a,button,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm)}
+:focus:not(:focus-visible){outline:none}
+@media (pointer:coarse){
+  .width-ctl button{min-width:40px;min-height:40px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .to-top,nav.toc a,.width-ctl button{transition:none}
+}
+@media (max-width:1024px){
+  th,td{padding:10px 11px}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  header.hero{padding:64px 0 28px}
+  figure{padding:14px 14px 12px;margin:22px -8px}
+  table{font-size:13.5px}
+  th,td{padding:9px 10px;overflow-wrap:anywhere}
+  td:first-child code{white-space:normal}
+  pre{font-size:12px}
+  .width-ctl{top:10px;right:10px;padding:3px;gap:0}
+  .width-ctl span{display:none}
+  .to-top{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  section,h2{scroll-margin-top:20px}
+  nav.toc a{min-height:44px;padding:11px 0 11px 14px}
+  footer{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .lb-header{padding:12px}
+  .lb-title{max-width:52vw;font-size:11px}
+  .lb-toolbar{bottom:16px}
+  .lb-tools button{width:34px;height:34px}
+  .lb-hint{bottom:74px}
+}
+@media print{
+  .progress,.width-ctl,.to-top,nav.toc,dialog.lightbox{display:none!important}
+  html[data-toc="float"] main{padding-top:0}
+  html[data-toc="float"] nav.toc{display:none!important}
+  header.hero::before,figure::before,body::before{display:none!important}
+  .wrap{max-width:none;padding:0}
+  thead{display:table-header-group}
+  tr,figure,pre,.callout{break-inside:avoid}
+  pre{white-space:pre-wrap;overflow:visible}
+  figure,table{box-shadow:none}
+  body{font-size:11pt}
+}
+
+/* 图例与等宽注解（沿用模板既有图表变量，不新增配色） */
+figure .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-start;margin-top:12px;font-size:12.5px;color:var(--text-3)}
+figure .legend span{display:inline-flex;align-items:center;gap:6px}
+figure .legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+figure .legend i.gray{background:var(--f-gray-s)}
+figure .legend i.blue{background:var(--f-blue-s)}
+figure .legend i.amber{background:var(--f-amber-s)}
+figure .legend i.red{background:var(--f-red-s)}
+figure svg text.m{font-family:var(--font-mono)}
+td code, th code{overflow-wrap:anywhere}
+td:first-child code{white-space:nowrap}
+@media (max-width:760px){ th,td{padding:9px 9px} }
+
+/* ── 代码块：macOS 窗口外壳 + 离线语法高亮（零外链；只新增变量与规则） ── */
+:root{
+  --syn-keyword:#1b5578; --syn-string:#7a4a12; --syn-number:#3d6a44;
+  --syn-function:#8a3d2b; --syn-type:#7b3f5e; --syn-comment:#696c62; --syn-punct:#55574f;
+  --code-bar:#eceae2; --code-bar-line:#dedbd1;
+  --tl-red:#ff5f57; --tl-yellow:#febc2e; --tl-green:#28c840;
+  --cw-r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --syn-keyword:#7fb4dd; --syn-string:#d6a97a; --syn-number:#93c493;
+    --syn-function:#e5a794; --syn-type:#dba6c2; --syn-comment:#8b8f88; --syn-punct:#a9ada6;
+    --code-bar:#1b1e22; --code-bar-line:#2a2e33;
+    --tl-red:#f2564d; --tl-yellow:#f0b429; --tl-green:#2eb84a;
+  }
+  .cw-dots i{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+}
+.tok-k{color:var(--syn-keyword)}
+.tok-s{color:var(--syn-string)}
+.tok-n{color:var(--syn-number)}
+.tok-f{color:var(--syn-function)}
+.tok-t{color:var(--syn-type)}
+.tok-c{color:var(--syn-comment)}
+.tok-o{color:var(--syn-punct)}
+.tok-k,.tok-t{font-weight:600}
+.code-win{position:relative;margin:22px 0;border:1px solid var(--line);border-radius:var(--cw-r);background:var(--code-bg);box-shadow:var(--sh-1);overflow:hidden}
+.cw-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-height:36px;padding:6px 8px 6px 12px;background:var(--code-bar);border-bottom:1px solid var(--code-bar-line);user-select:none;-webkit-user-select:none}
+.cw-dots{display:inline-flex;align-items:center;gap:8px;flex:none}
+.cw-dots i{display:block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(28,28,26,.10)}
+.cw-dots i:nth-child(1){background:var(--tl-red)}
+.cw-dots i:nth-child(2){background:var(--tl-yellow)}
+.cw-dots i:nth-child(3){background:var(--tl-green)}
+.cw-lang{font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.10em;text-transform:uppercase;color:var(--text-2);margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-copy{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;min-width:56px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-3);font-family:var(--font-mono);font-size:11px;line-height:1;letter-spacing:.02em;white-space:nowrap;cursor:pointer;opacity:.72;-webkit-appearance:none;appearance:none;transition:opacity .15s ease,color .15s ease,background .15s ease,border-color .15s ease}
+.cw-copy::before{content:"";position:absolute;inset:-6px}
+.cw-copy:hover,.cw-copy:focus-visible{opacity:1;color:var(--accent);background:var(--bg-soft);border-color:var(--line)}
+.cw-copy[hidden]{display:none}
+.cw-copy[data-state="ok"]{color:var(--syn-number);opacity:1}
+.cw-copy[data-state="err"]{color:var(--danger-text);opacity:1}
+.cw-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.code-win pre{margin:0;padding:14px 16px 15px;border:0;border-radius:0;box-shadow:none;background:var(--code-bg);overflow-x:auto;overscroll-behavior-x:contain;font-size:13px;line-height:1.72;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.code-win pre code{background:transparent;border:0;padding:0;border-radius:0;font-size:inherit;color:var(--text)}
+.code-win pre:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (pointer:coarse){
+  .cw-copy{min-height:40px;min-width:60px}
+}
+@media (max-width:600px){
+  .code-win{margin:18px -8px}
+  .cw-bar{min-height:44px;padding:8px 8px 8px 10px}
+  .cw-dots i{width:12px;height:12px}
+  .cw-lang{font-size:11px;letter-spacing:.06em}
+  .cw-copy{min-height:40px;min-width:60px}
+  .code-win pre{padding:12px 12px 13px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cw-copy{transition:none}
+}
+@media print{
+  .code-win{border:1px solid #999;background:#fff;box-shadow:none;margin:14px 0;break-inside:avoid}
+  .cw-bar{background:none;border-bottom:1px solid #999;min-height:0;padding:0 0 4px}
+  .cw-dots,.cw-copy,.cw-status{display:none!important}
+  .cw-lang{color:#000;font-size:11px}
+  .code-win pre{white-space:pre-wrap;overflow:visible;font-size:9.5pt;line-height:1.6;color:#1a1a1a;background:#fff;padding:0 0 6px}
+  .code-win .tok-k,.code-win .tok-s,.code-win .tok-n,.code-win .tok-f,.code-win .tok-t,.code-win .tok-o{color:#1a1a1a!important}
+  .code-win .tok-c{color:#555!important}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="bar"></div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs></svg>
+
+<div class="width-ctl" role="group" aria-label="页面宽度">
+  <span>宽度</span>
+  <button type="button" data-w="720">窄</button>
+  <button type="button" data-w="780">标准</button>
+  <button type="button" data-w="980">宽</button>
+  <button type="button" data-w="max">满宽</button>
+</div>
+
+<div class="wrap">
+<header class="hero">
+  <p class="kicker">OrbiReach · 产品交互提案</p>
+  <h1 tabindex="-1">OrbiReach 寰达 · 双端客户端交互原型</h1>
+  <p class="sub">参考 UU 远程操作逻辑，设计原创原生客户端视觉与授权体验。</p>
+  <div class="statusbar">
+    <span class="pill warn">设计稿待确认</span>
+    <span class="pill ok">无运行时变更</span>
+  </div>
+  <p class="meta">2026-12-31</p>
+</header>
+
+<nav class="toc" id="toc" aria-labelledby="toc-label">
+  <p class="toc-label" id="toc-label">目录</p>
+  <ol>
+    <li><a href="#overview">一、设计目标</a></li>
+    <li><a href="#desktop">二、桌面客户端</a></li>
+    <li><a href="#mobile">三、移动客户端</a></li>
+    <li><a href="#session">四、远程会话</a></li>
+    <li><a href="#acceptance">五、状态与验收</a></li>
+  </ol>
+</nav>
+
+<main>
+<!-- 代码块写作：<pre data-lang="javascript"><code>…</code></pre>，模板脚本会自动包成 .code-win 并离线高亮 + 给复制按钮；
+     终端输出、检查矩阵用 <pre class="term">（永不包装）。不要手写 .code-win、span.tok-* 或行号。 -->
+<section id="overview">
+<h2>一、设计目标</h2>
+<p>本稿用于评审 OrbiReach 原生桌面和手机客户端，并非浏览器远控应用。示例数据不代表已在线或已连接。</p><div class="callout"><strong>核心原则</strong><p>用户只需理解设备、连接和同意。认证与网络细节留在后台，授权不能省略。当前 G2 真机验证优先。</p></div><ul class="plain"><li><strong>桌面：</strong>导航、设备详情和单一主操作。</li><li><strong>移动：</strong>设备卡片、状态、按需确认。</li><li><strong>跨端：</strong>统一术语与状态；原创品牌标识。</li></ul>
+</section>
+
+<section id="desktop">
+<h2>二、桌面客户端</h2>
+<figure><svg viewBox="0 0 680 435" width="100%" role="img" aria-label="桌面原型：我的设备"><title>桌面原型：我的设备</title><desc>设备列表、选中目标详情与连接申请</desc><rect x="8" y="8" width="664" height="415" rx="13" fill="var(--card)" stroke="var(--line-strong)"/><rect x="8" y="8" width="664" height="50" rx="13" fill="var(--bg-soft)" stroke="var(--line)"/><circle cx="37" cy="33" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M28 39l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="55" y="38" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><text x="649" y="39" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="end">—   □   ×</text><rect x="17" y="66" width="174" height="348" rx="10" fill="var(--bg-soft)" stroke="none"/><rect x="25" y="85" width="158" height="36" rx="8" fill="var(--accent-soft)" stroke="none"/><g transform="translate(33 91) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="63" y="108" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">我的设备</text><rect x="25" y="130" width="158" height="36" rx="8" fill="var(--card)" stroke="none"/><g transform="translate(33 136) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="63" y="153" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">远程协助</text><text x="34" y="200" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">本机 · 示例</text><text x="34" y="224" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">工作电脑</text><rect x="34" y="235" width="80" height="22" rx="11" fill="var(--ok-bg)" stroke="none"/><text x="74" y="250" font-size="11" fill="var(--ok-text)" font-weight="600" text-anchor="middle">本机就绪</text><text x="34" y="392" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="start">⚙  设置</text><text x="210" y="95" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">我的设备</text><text x="650" y="95" font-size="14" fill="var(--accent)" font-weight="600" text-anchor="end">+ 添加设备</text><text x="210" y="120" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">在线 2 · 离线 1（示例）</text><rect x="210" y="136" width="189" height="55" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><rect x="219" y="145" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(224 150) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="264" y="158" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">家里的电脑</text><text x="264" y="177" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 在线</text><circle cx="386" cy="151" r="4" fill="var(--ok-text)"/><rect x="210" y="200" width="189" height="55" rx="8" fill="var(--card)" stroke="var(--line)"/><rect x="219" y="209" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(224 214) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 1h13v22H7z M11 19h5"/></g><text x="264" y="222" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">我的手机</text><text x="264" y="241" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Android · 在线</text><circle cx="386" cy="215" r="4" fill="var(--ok-text)"/><rect x="210" y="264" width="189" height="55" rx="8" fill="var(--card)" stroke="var(--line)"/><rect x="219" y="273" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(224 278) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="264" y="286" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">书房电脑</text><text x="264" y="305" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 离线</text><circle cx="386" cy="279" r="4" fill="var(--text-2)"/><rect x="409" y="136" width="246" height="270" rx="12" fill="var(--card)" stroke="var(--line)"/><text x="425" y="161" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">家里的电脑</text><rect x="584" y="145" width="55" height="22" rx="11" fill="var(--ok-bg)" stroke="none"/><text x="611.5" y="160" font-size="11" fill="var(--ok-text)" font-weight="600" text-anchor="middle">在线</text><rect x="424" y="177" width="216" height="105" rx="9" fill="var(--accent-soft)" stroke="none"/><g transform="translate(500 193) scale(3)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="532" y="270" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设备示意图，不是实时屏幕</text><text x="425" y="304" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 已添加的设备</text><rect x="424" y="317" width="216" height="38" rx="7" fill="var(--accent)" stroke="var(--accent)"/><text x="532" y="340" font-size="14" fill="var(--card)" font-weight="600" text-anchor="middle">申请连接</text><text x="425" y="377" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">对方明确允许后方可进入</text><text x="425" y="395" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">以实际授权能力为准</text></svg><figcaption>图 1 · 设备列表、选中目标详情与连接申请（原型示例，非运行截图）</figcaption></figure><figure><svg viewBox="0 0 680 435" width="100%" role="img" aria-label="桌面原型：远程协助"><title>桌面原型：远程协助</title><desc>本机设备码与伙伴连接路径分开</desc><rect x="8" y="8" width="664" height="415" rx="13" fill="var(--card)" stroke="var(--line-strong)"/><rect x="8" y="8" width="664" height="50" rx="13" fill="var(--bg-soft)" stroke="var(--line)"/><circle cx="37" cy="33" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M28 39l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="55" y="38" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><text x="649" y="39" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="end">—   □   ×</text><rect x="17" y="66" width="174" height="348" rx="10" fill="var(--bg-soft)" stroke="none"/><rect x="25" y="85" width="158" height="36" rx="8" fill="var(--card)" stroke="none"/><g transform="translate(33 91) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="63" y="108" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">我的设备</text><rect x="25" y="130" width="158" height="36" rx="8" fill="var(--accent-soft)" stroke="none"/><g transform="translate(33 136) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="63" y="153" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">远程协助</text><text x="34" y="200" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">本机 · 示例</text><text x="34" y="224" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">工作电脑</text><rect x="34" y="235" width="80" height="22" rx="11" fill="var(--ok-bg)" stroke="none"/><text x="74" y="250" font-size="11" fill="var(--ok-text)" font-weight="600" text-anchor="middle">本机就绪</text><text x="34" y="392" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="start">⚙  设置</text><text x="210" y="95" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">远程协助</text><text x="210" y="120" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">让信任的人协助，或主动连接对方。</text><rect x="210" y="140" width="213" height="220" rx="9" fill="var(--card)" stroke="var(--line)"/><text x="226" y="167" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">让别人连接我</text><text x="226" y="193" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">本机设备码（示例）</text><text x="226" y="224" font-size="22" fill="var(--accent)" font-weight="600" text-anchor="start">123 456 789</text><rect x="226" y="240" width="181" height="35" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="316.5" y="261.5" font-size="14" fill="var(--text)" font-weight="600" text-anchor="middle">复制设备码</text><text x="226" y="301" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">接受协助</text><rect x="226" y="312" width="85" height="22" rx="11" fill="var(--bg-soft)" stroke="none"/><text x="268.5" y="327" font-size="11" fill="var(--text-2)" font-weight="600" text-anchor="middle">当前关闭</text><text x="226" y="350" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">需要明确允许才可接入</text><rect x="433" y="140" width="222" height="220" rx="9" fill="var(--card)" stroke="var(--line)"/><text x="449" y="167" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">连接其他设备</text><text x="449" y="193" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">对方设备码</text><rect x="449" y="204" width="189" height="40" rx="7" fill="var(--bg-soft)" stroke="var(--line)"/><text x="461" y="230" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="start">输入 9 位设备码</text><rect x="449" y="256" width="189" height="37" rx="7" fill="var(--accent)" stroke="var(--accent)"/><text x="543.5" y="278.5" font-size="14" fill="var(--card)" font-weight="600" text-anchor="middle">申请连接</text><text x="449" y="317" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">失败或超时将在此提示</text><text x="449" y="340" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">不需要手动填写 IP 或证书</text><text x="210" y="395" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="start">最近连接  ·  暂无记录</text></svg><figcaption>图 2 · 本机设备码与伙伴连接路径分开（原型示例，非运行截图）</figcaption></figure><p>左侧导航固定，右侧根据任务变化。设备状态必须来自真实服务。画面预览使用静态设备图标，不能展示未授权屏幕。</p>
+</section>
+
+<section id="mobile">
+<h2>三、移动客户端</h2>
+<figure><svg viewBox="0 0 680 595" width="100%" role="img" aria-label="移动原型：设备列表与详情"><title>移动原型：设备列表与详情</title><desc>在线离线分组，点选设备后申请连接</desc><rect x="24" y="10" width="300" height="548" rx="24" fill="var(--card)" stroke="var(--line-strong)"/><text x="47" y="40" font-size="11" fill="var(--text)" font-weight="600" text-anchor="start">09:41</text><text x="300" y="40" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="end">●  ▰</text><circle cx="59" cy="62" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M50 68l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="77" y="67" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><path d="M42 88H306 M42 503H306" stroke="var(--line)"/><g transform="translate(54 512) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="66" y="546" font-size="11" fill="var(--accent)" font-weight="600" text-anchor="middle">设备</text><g transform="translate(162 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="174" y="546" font-size="11" fill="var(--text-2)" font-weight="600" text-anchor="middle">协助</text><g transform="translate(269 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 1h13v22H7z M11 19h5"/></g><text x="282" y="546" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设置</text><text x="174" y="583" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="middle">01 设备列表</text><text x="46" y="125" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">我的设备</text><text x="300" y="125" font-size="14" fill="var(--accent)" font-weight="600" text-anchor="end">+ 添加</text><text x="46" y="151" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">在线设备 2</text><rect x="46" y="163" width="256" height="55" rx="8" fill="var(--card)" stroke="var(--line)"/><rect x="55" y="172" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(60 177) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="100" y="185" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">家里的电脑</text><text x="100" y="204" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 在线</text><circle cx="289" cy="178" r="4" fill="var(--ok-text)"/><rect x="46" y="227" width="256" height="55" rx="8" fill="var(--card)" stroke="var(--line)"/><rect x="55" y="236" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(60 241) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="100" y="249" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">工作电脑</text><text x="100" y="268" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 在线</text><circle cx="289" cy="242" r="4" fill="var(--ok-text)"/><text x="46" y="316" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">离线设备 1</text><rect x="46" y="329" width="256" height="55" rx="8" fill="var(--card)" stroke="var(--line)"/><rect x="55" y="338" width="36" height="36" rx="8" fill="var(--bg-soft)" stroke="none"/><g transform="translate(60 343) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="100" y="351" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">书房电脑</text><text x="100" y="370" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">Windows · 离线</text><circle cx="289" cy="344" r="4" fill="var(--text-2)"/><text x="46" y="452" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">选择需要连接的设备</text><rect x="356" y="10" width="300" height="548" rx="24" fill="var(--card)" stroke="var(--line-strong)"/><text x="379" y="40" font-size="11" fill="var(--text)" font-weight="600" text-anchor="start">09:41</text><text x="632" y="40" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="end">●  ▰</text><circle cx="391" cy="62" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M382 68l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="409" y="67" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><path d="M374 88H638 M374 503H638" stroke="var(--line)"/><g transform="translate(386 512) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="398" y="546" font-size="11" fill="var(--accent)" font-weight="600" text-anchor="middle">设备</text><g transform="translate(494 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="506" y="546" font-size="11" fill="var(--text-2)" font-weight="600" text-anchor="middle">协助</text><g transform="translate(601 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 1h13v22H7z M11 19h5"/></g><text x="614" y="546" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设置</text><text x="506" y="583" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="middle">02 设备详情</text><text x="378" y="125" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">‹  家里的电脑</text><rect x="378" y="138" width="70" height="22" rx="11" fill="var(--ok-bg)" stroke="none"/><text x="413" y="153" font-size="11" fill="var(--ok-text)" font-weight="600" text-anchor="middle">在线</text><rect x="378" y="174" width="256" height="138" rx="12" fill="var(--accent-soft)" stroke="none"/><g transform="translate(470 197) scale(3)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="506" y="298" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设备示意图，不是实时屏幕</text><text x="378" y="343" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">Windows · 我的设备</text><rect x="378" y="367" width="256" height="44" rx="7" fill="var(--accent)" stroke="var(--accent)"/><text x="506" y="393" font-size="14" fill="var(--card)" font-weight="600" text-anchor="middle">申请连接</text><text x="378" y="440" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">对方确认后方可接入</text></svg><figcaption>图 3 · 在线离线分组，点选设备后申请连接（原型示例，非运行截图）</figcaption></figure><figure><svg viewBox="0 0 680 595" width="100%" role="img" aria-label="移动原型：远程协助与授权"><title>移动原型：远程协助与授权</title><desc>设备码、接入申请及明确授权范围</desc><rect x="24" y="10" width="300" height="548" rx="24" fill="var(--card)" stroke="var(--line-strong)"/><text x="47" y="40" font-size="11" fill="var(--text)" font-weight="600" text-anchor="start">09:41</text><text x="300" y="40" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="end">●  ▰</text><circle cx="59" cy="62" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M50 68l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="77" y="67" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><path d="M42 88H306 M42 503H306" stroke="var(--line)"/><g transform="translate(54 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="66" y="546" font-size="11" fill="var(--text-2)" font-weight="600" text-anchor="middle">设备</text><g transform="translate(162 512) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="174" y="546" font-size="11" fill="var(--accent)" font-weight="600" text-anchor="middle">协助</text><g transform="translate(269 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 1h13v22H7z M11 19h5"/></g><text x="282" y="546" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设置</text><text x="174" y="583" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="middle">03 发起协助</text><text x="46" y="125" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">远程协助</text><rect x="46" y="143" width="256" height="130" rx="9" fill="var(--bg-soft)" stroke="var(--line)"/><text x="60" y="173" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">本机设备码（示例）</text><text x="60" y="207" font-size="22" fill="var(--accent)" font-weight="600" text-anchor="start">123 456 789</text><rect x="60" y="224" width="228" height="35" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="174" y="245.5" font-size="14" fill="var(--text)" font-weight="600" text-anchor="middle">复制设备码</text><text x="46" y="308" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">连接其他设备</text><rect x="46" y="325" width="256" height="45" rx="9" fill="var(--bg-soft)" stroke="var(--line)"/><text x="58" y="352" font-size="14" fill="var(--text-2)" font-weight="400" text-anchor="start">输入对方设备码</text><rect x="46" y="383" width="256" height="43" rx="7" fill="var(--accent)" stroke="var(--accent)"/><text x="174" y="408.5" font-size="14" fill="var(--card)" font-weight="600" text-anchor="middle">申请连接</text><text x="46" y="453" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">等待对方明确允许</text><rect x="356" y="10" width="300" height="548" rx="24" fill="var(--card)" stroke="var(--line-strong)"/><text x="379" y="40" font-size="11" fill="var(--text)" font-weight="600" text-anchor="start">09:41</text><text x="632" y="40" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="end">●  ▰</text><circle cx="391" cy="62" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M382 68l18 -12" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><text x="409" y="67" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">OrbiReach · 寰达</text><path d="M374 88H638 M374 503H638" stroke="var(--line)"/><g transform="translate(386 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 3h22v14H2z M13 17v5 M7 22h12"/></g><text x="398" y="546" font-size="11" fill="var(--text-2)" font-weight="600" text-anchor="middle">设备</text><g transform="translate(494 512) scale(1)" fill="none" stroke="var(--accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12h18 M12 3v18"/></g><text x="506" y="546" font-size="11" fill="var(--accent)" font-weight="600" text-anchor="middle">协助</text><g transform="translate(601 512) scale(1)" fill="none" stroke="var(--text-2)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 1h13v22H7z M11 19h5"/></g><text x="614" y="546" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">设置</text><text x="506" y="583" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="middle">04 被控授权</text><text x="378" y="125" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">远程协助</text><rect x="378" y="142" width="256" height="340" rx="12" fill="var(--card)" stroke="var(--line-strong)"/><rect x="394" y="158" width="102" height="23" rx="11" fill="var(--warn-bg)" stroke="none"/><text x="445" y="174" font-size="11" fill="var(--warn-text)" font-weight="600" text-anchor="middle">待确认</text><text x="394" y="214" font-size="22" fill="var(--text)" font-weight="600" text-anchor="start">来自工作电脑</text><text x="394" y="241" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">希望观看此设备的共享画面</text><rect x="394" y="259" width="224" height="62" rx="8" fill="var(--bg-soft)" stroke="none"/><text x="406" y="284" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">授权范围：仅观看</text><text x="406" y="306" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">不可操作或传输文件</text><rect x="394" y="337" width="224" height="39" rx="7" fill="var(--accent)" stroke="var(--accent)"/><text x="506" y="360.5" font-size="14" fill="var(--card)" font-weight="600" text-anchor="middle">允许本次观看</text><rect x="394" y="388" width="224" height="39" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="506" y="411.5" font-size="14" fill="var(--text)" font-weight="600" text-anchor="middle">拒绝</text><text x="394" y="455" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="start">可随时结束，超时自动拒绝</text></svg><figcaption>图 4 · 设备码、接入申请及明确授权范围（原型示例，非运行截图）</figcaption></figure><p>底部导航保持一致，按钮触控目标不小于 48 dp。开发诊断由设置进入，日常用户不必寻找 IP 或证书。</p>
+</section>
+
+<section id="session">
+<h2>四、远程会话</h2>
+<figure><svg viewBox="0 0 680 389" width="100%" role="img" aria-label="会话窗口原型"><title>会话窗口原型</title><desc>画面优先，工具可收起，结束入口醒目</desc><rect x="8" y="12" width="664" height="365" rx="12" fill="var(--card)" stroke="var(--line-strong)"/><rect x="8" y="12" width="664" height="48" rx="12" fill="var(--bg-soft)" stroke="var(--line)"/><text x="25" y="42" font-size="14" fill="var(--text)" font-weight="600" text-anchor="start">家里的电脑 · 示例会话</text><rect x="225" y="25" width="100" height="22" rx="11" fill="var(--ok-bg)" stroke="none"/><text x="275" y="40" font-size="11" fill="var(--ok-text)" font-weight="600" text-anchor="middle">仅观看模式</text><rect x="461" y="20" width="92" height="32" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="507" y="40" font-size="14" fill="var(--text)" font-weight="600" text-anchor="middle">工具</text><rect x="565" y="20" width="94" height="32" rx="7" fill="var(--danger-bg)" stroke="none"/><text x="612" y="42" font-size="14" fill="var(--danger-text)" font-weight="600" text-anchor="middle">结束连接</text><rect x="18" y="71" width="644" height="297" rx="8" fill="var(--accent-soft)" stroke="none"/><rect x="59" y="110" width="523" height="209" rx="10" fill="var(--card)" stroke="var(--line)"/><rect x="59" y="110" width="523" height="32" rx="10" fill="var(--bg-soft)" stroke="var(--line)"/><text x="75" y="131" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="start">共享内容 · 合成占位</text><rect x="75" y="157" width="132" height="146" rx="8" fill="var(--bg-soft)" stroke="none"/><text x="89" y="184" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="start">工作区</text><rect x="222" y="157" width="345" height="146" rx="8" fill="var(--bg)" stroke="var(--line)"/><text x="394" y="211" font-size="14" fill="var(--text-2)" font-weight="600" text-anchor="middle">仅显示已经授权的共享画面</text><text x="394" y="238" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">本图不读取任何真实屏幕</text><rect x="599" y="130" width="49" height="140" rx="8" fill="var(--card)" stroke="var(--line)"/><text x="624" y="158" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">画质</text><text x="624" y="191" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">缩放</text><text x="624" y="224" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">信息</text><text x="624" y="257" font-size="11" fill="var(--text-2)" font-weight="400" text-anchor="middle">收起</text></svg><figcaption>图 5 · 画面优先，工具可收起，结束入口醒目（原型示例，非运行截图）</figcaption></figure><p>仅观看及可操作状态由真实权限决定。会话拒绝、取消、超时或失效均应停止。</p>
+</section>
+
+<section id="acceptance">
+<h2>五、状态与验收</h2>
+<table><thead><tr><th>状态</th><th>用户文案</th><th>下一步</th></tr></thead><tbody><tr><td>未配置</td><td>尚未连接</td><td>安全引导</td></tr><tr><td>离线</td><td>设备不在线</td><td>刷新或返回</td></tr><tr><td>连接中</td><td>正在申请连接</td><td>可取消</td></tr><tr><td>待确认</td><td>等待对方允许</td><td>被控可拒绝</td></tr><tr><td>已授权</td><td>仅观看 / 可操作</td><td>随时结束</td></tr><tr><td>拒绝或超时</td><td>本次连接未允许 / 超时</td><td>返回或重新申请</td></tr></tbody></table><h3>验收要求</h3><ul class="plain"><li><strong>清晰：</strong>系统字体、统一 8px 间距基线、Windows 100–200% DPI，Android 窄屏与横屏。</li><li><strong>分层：</strong>UI 只消费应用状态，不承担网络、身份或权限判断；保留既有测试与安全行为。</li><li><strong>诚实：</strong>未实现操作隐藏或明示；禁止用示例状态冒充真实在线。</li><li><strong>实施：</strong>用户确认原型后，桌面和移动端分别按小任务实现；G2 真机联调仍优先。</li></ul><div class="callout"><strong>本次产物</strong><p>桌面 2 个页面、手机 4 个页面、会话窗口 1 个。未修改运行时源码，不新增权限，不改变项目完成数。</p></div>
+</section>
+</main>
+
+<footer>
+  <p>本文为单文件 HTML，双击即可离线打开。</p>
+</footer>
+</div>
+
+<button type="button" class="to-top" id="to-top" aria-label="回到顶部" title="回到顶部">
+  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+  <div class="lb-shell">
+    <div class="lb-stage" id="lb-stage" tabindex="0" aria-label="图表查看区域：滚轮缩放、拖拽平移、双击适应窗口"></div>
+    <div class="lb-header">
+      <span class="lb-title" id="lb-title">图表</span>
+      <button class="lb-close" type="button" data-lb="close" aria-label="关闭（Esc）" title="关闭（Esc）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="lb-hint" id="lb-hint" aria-hidden="true">滚轮缩放 · 拖拽平移 · 双击适应窗口 · ← → 切换</div>
+    <div class="lb-toolbar">
+      <div class="lb-tools" role="group" aria-label="图表工具">
+        <button type="button" data-lb="prev" aria-label="上一张图" title="上一张图（←）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" data-lb="next" aria-label="下一张图" title="下一张图（→）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="out" aria-label="缩小" title="缩小（-）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6"/></svg></button>
+        <span class="lb-level" id="lb-level" aria-live="polite">100%</span>
+        <button type="button" data-lb="in" aria-label="放大" title="放大（+）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+        <span class="lb-divider" aria-hidden="true"></span>
+        <button type="button" data-lb="fit" aria-label="适应窗口" title="适应窗口"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
+        <button type="button" data-lb="actual" aria-label="原始尺寸 1:1" title="原始尺寸 1:1（0）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><text x="12" y="15.2" text-anchor="middle" font-size="8" font-family="Arial,sans-serif" fill="currentColor" stroke="none">1:1</text></svg></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var bar = document.getElementById('bar');
+  var ctl = document.querySelector('.width-ctl');
+  var btns = ctl ? [].slice.call(ctl.querySelectorAll('button')) : [];
+  var KEY = 'orbireach-ux-prototype-20261231';
+  var MAXW = 1320;
+  var cur = '780';
+
+  function calcContent(v){
+    if (v === 'max') return Math.min(window.innerWidth - 64, MAXW);
+    return Math.min(parseInt(v, 10) || 780, window.innerWidth - 64);
+  }
+
+  function placeToc(cw){
+    var vw = window.innerWidth, pad = vw <= 600 ? 20 : 32;
+    var textLeft = (vw - cw) / 2 + pad;
+    var gap = Math.min(56, Math.max(40, vw * 0.032));
+    var tocW = Math.min(216, Math.max(168, Math.round(vw * 0.15)));
+    tocW = Math.min(tocW, textLeft - gap - 24);
+    if (vw >= 1180 && tocW >= 168 && textLeft - gap - tocW >= 24){
+      root.dataset.toc = 'float';
+      root.style.setProperty('--toc-w', tocW + 'px');
+      root.style.setProperty('--toc-gap', Math.round(gap) + 'px');
+      root.style.setProperty('--toc-left', Math.round(textLeft - gap - tocW) + 'px');
+    } else {
+      root.dataset.toc = 'inline';
+    }
+  }
+
+  function applyWidth(v, save){
+    cur = v;
+    var cw = calcContent(v);
+    root.style.setProperty('--content-w', cw + 'px');
+    btns.forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.w === v ? 'true' : 'false');
+    });
+    placeToc(cw);
+    if (save){ try { localStorage.setItem(KEY, v); } catch(e){} }
+  }
+
+  var saved = '780';
+  try { saved = localStorage.getItem(KEY) || '780'; } catch(e){}
+  applyWidth(saved, false);
+
+  btns.forEach(function(b){
+    b.addEventListener('click', function(){ applyWidth(b.dataset.w, true); });
+  });
+
+  var toc = document.getElementById('toc');
+  var lis = toc ? [].slice.call(toc.querySelectorAll('li')) : [];
+  var h1 = document.querySelector('h1');
+  var toTop = document.getElementById('to-top');
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  if (h1 && !h1.hasAttribute('tabindex')) h1.tabIndex = -1;
+
+  function setActive(id){
+    var activeLi = null;
+    lis.forEach(function(li){
+      var a = li.querySelector('a');
+      var on = !!a && a.getAttribute('href') === '#' + id;
+      li.classList.toggle('active', on);
+      if (a){
+        if (on) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      }
+      if (on) activeLi = li;
+    });
+    // 悬浮目录：把激活项挪到容器可视区中部，避免长目录里高亮跑出视野
+    if (activeLi && toc && root.dataset.toc === 'float'){
+      var mid = activeLi.offsetTop - toc.clientHeight / 2 + activeLi.offsetHeight / 2;
+      toc.scrollTop = Math.max(0, mid);
+    }
+  }
+
+  function jumpTo(hash){
+    var sec = document.getElementById(hash.slice(1));
+    if (!sec) return false;
+    var target = sec.querySelector('h2') || sec;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    try { target.focus({preventScroll: true}); } catch(err){ target.focus(); }
+    if (target.scrollIntoView){
+      target.scrollIntoView({behavior: reduce.matches ? 'auto' : 'smooth', block: 'start'});
+    } else {
+      window.scrollTo(0, target.getBoundingClientRect().top + window.pageYOffset - 32);
+    }
+    setActive(hash.slice(1));
+    try { history.pushState(null, '', hash); } catch(err){}
+    return true;
+  }
+
+  if (toc){
+    toc.addEventListener('click', function(e){
+      var node = e.target;
+      while (node && node !== toc && node.tagName !== 'A') node = node.parentNode;
+      if (!node || node === toc) return;
+      var href = node.getAttribute('href') || '';
+      if (href.charAt(0) !== '#') return;
+      if (jumpTo(href)) e.preventDefault();
+    });
+  }
+
+  function updateBar(){
+    var max = root.scrollHeight - root.clientHeight;
+    bar.style.width = (max > 0 ? (root.scrollTop / max) * 100 : 0) + '%';
+  }
+
+  var topShown = false;
+  function updateTop(){
+    if (!toTop) return;
+    var y = window.pageYOffset || root.scrollTop || 0;
+    if (!topShown && y > 560){ topShown = true; toTop.classList.add('is-visible'); }
+    else if (topShown && y < 400){ topShown = false; toTop.classList.remove('is-visible'); }
+  }
+
+  var ticking = false;
+  function onScroll(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      updateBar();
+      updateTop();
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive: true});
+  updateBar();
+  updateTop();
+
+  if (toTop){
+    toTop.addEventListener('click', function(){
+      window.scrollTo({top: 0, behavior: reduce.matches ? 'auto' : 'smooth'});
+      if (h1){
+        try { h1.focus({preventScroll: true}); } catch(err){ h1.focus(); }
+      }
+      if (location.hash){
+        try { history.replaceState(null, '', location.pathname + location.search); } catch(err){}
+      }
+    });
+  }
+
+  var secs = [].slice.call(document.querySelectorAll('main section'));
+  if (secs.length) setActive(secs[0].id);
+  if ('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) setActive(e.target.id);
+      });
+    }, {rootMargin: '-80px 0px -66% 0px', threshold: 0});
+    secs.forEach(function(s){ io.observe(s); });
+  }
+
+  var rt;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ applyWidth(cur, false); updateBar(); updateTop(); }, 120);
+  });
+})();
+
+/* 图查看器：自动绑定每个 <figure>；滚轮缩放、拖拽平移、双击适应窗口 */
+(function(){
+  var dlg = document.getElementById('lightbox');
+  var stage = document.getElementById('lb-stage');
+  var titleEl = document.getElementById('lb-title');
+  var levelEl = document.getElementById('lb-level');
+  var hintEl = document.getElementById('lb-hint');
+  if (!dlg || !stage || typeof dlg.showModal !== 'function') return;
+
+  var BASE = 680, MIN = 0.3, MAX = 6, EASE = 62;
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  var items = [], cur = 0, opener = null, naturalH = 0, view = null, baked = 1;
+  var target = {s: 1, x: 0, y: 0}, now2 = {s: 1, x: 0, y: 0};
+  var frame = 0, last = 0, hintTimer = 0, drag = null, moved = false;
+
+  function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  [].slice.call(document.querySelectorAll('figure')).forEach(function(fig){
+    var svg = fig.querySelector('svg');
+    if (!svg) return;
+    var cap = fig.querySelector('figcaption');
+    var text = cap ? cap.textContent.replace(/\s+/g, ' ').trim() : '';
+    var i = items.length;
+    items.push({fig: fig, svg: svg, text: text});
+    fig.classList.add('lb-on');
+    fig.tabIndex = 0;
+    fig.setAttribute('role', 'button');
+    fig.setAttribute('aria-label', (text || '图表') + '（点击放大查看）');
+    fig.addEventListener('click', function(){ open(i); });
+    fig.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(i); }
+    });
+  });
+  if (!items.length) return;
+
+  /* 缩放过程走 transform（合成层，不重排）；动画一停就把比例烘进 width，
+     让浏览器按最终尺寸重绘矢量 —— 静止时永远是原生分辨率，放大不虚 */
+  function render(){
+    if (!view) return;
+    var k = now2.s / baked;
+    view.style.transform = 'translate(calc(-50% + ' + now2.x + 'px), calc(-50% + ' + now2.y + 'px)) scale(' + k + ')';
+    levelEl.textContent = Math.round(now2.s * 100) + '%';
+  }
+  function bake(s){
+    if (!view) return;
+    baked = s;
+    view.style.width = Math.max(1, Math.round(BASE * s)) + 'px';
+  }
+  function stop(){
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    last = 0;
+  }
+  function tick(ts){
+    frame = 0;
+    var dt = last ? Math.min(64, ts - last) : 16;
+    last = ts;
+    var k = 1 - Math.exp(-dt / EASE);
+    now2.s += (target.s - now2.s) * k;
+    now2.x += (target.x - now2.x) * k;
+    now2.y += (target.y - now2.y) * k;
+    var done = Math.abs(target.s - now2.s) < target.s * 1e-4
+      && Math.abs(target.x - now2.x) < 0.08 && Math.abs(target.y - now2.y) < 0.08;
+    if (done){
+      now2.s = target.s;
+      now2.x = target.x;
+      now2.y = target.y;
+      last = 0;
+      bake(now2.s);
+    }
+    render();
+    if (!done) frame = requestAnimationFrame(tick);
+  }
+  function settle(){
+    levelEl.textContent = Math.round(target.s * 100) + '%';
+    if (reduce.matches){ stop(); now2 = {s: target.s, x: target.x, y: target.y}; bake(now2.s); render(); return; }
+    if (!frame){ last = 0; frame = requestAnimationFrame(tick); }
+  }
+  function fitState(){
+    if (!naturalH) return {s: 1, x: 0, y: 0};
+    var s = clamp(Math.min((stage.clientWidth - 96) / BASE, (stage.clientHeight - 168) / naturalH, 3), MIN, MAX);
+    return {s: s, x: 0, y: 0};
+  }
+  function fit(immediate){
+    target = fitState();
+    if (immediate || reduce.matches){
+      stop();
+      now2 = {s: target.s, x: 0, y: 0};
+      bake(now2.s);
+      render();
+      levelEl.textContent = Math.round(target.s * 100) + '%';
+      return;
+    }
+    settle();
+  }
+  function actual(){ target = {s: 1, x: 0, y: 0}; settle(); }
+  function zoomAt(factor, px, py){
+    var next = clamp(target.s * factor, MIN, MAX);
+    var ratio = next / target.s;
+    var cx = (px === undefined ? stage.clientWidth / 2 : px) - stage.clientWidth / 2;
+    var cy = (py === undefined ? stage.clientHeight / 2 : py) - stage.clientHeight / 2;
+    target = {s: next, x: cx - (cx - target.x) * ratio, y: cy - (cy - target.y) * ratio};
+    settle();
+  }
+  function onFigure(x, y){
+    if (!view) return false;
+    var r = view.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  function mount(i){
+    var it = items[i];
+    stage.textContent = '';
+    var clone = it.svg.cloneNode(true);
+    clone.removeAttribute('width');
+    clone.removeAttribute('height');
+    clone.removeAttribute('style');
+    stage.appendChild(clone);
+    view = clone;
+    naturalH = clone.getBoundingClientRect().height || 0;
+    titleEl.textContent = it.text || ('图 ' + (i + 1));
+    baked = 1;
+    clone.style.width = BASE + 'px';
+    now2 = {s: 1, x: 0, y: 0};
+    fit(true);
+  }
+  function open(i){
+    cur = i;
+    opener = document.activeElement;
+    if (!dlg.open) dlg.showModal();
+    document.documentElement.style.overflow = 'hidden';
+    mount(i);
+    clearTimeout(hintTimer);
+    hintEl.classList.add('is-visible');
+    hintTimer = setTimeout(function(){ hintEl.classList.remove('is-visible'); }, 2800);
+    var btn = dlg.querySelector('[data-lb="close"]');
+    if (btn) btn.focus();
+  }
+  function cleanup(){
+    stop();
+    endDrag();
+    clearTimeout(hintTimer);
+    hintEl.classList.remove('is-visible');
+    document.documentElement.style.overflow = '';
+    stage.textContent = '';
+    view = null;
+    if (opener && opener.focus) opener.focus();
+  }
+  function close(){
+    cleanup();
+    if (dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function step(d){
+    cur = (cur + d + items.length) % items.length;
+    mount(cur);
+  }
+
+  function closestBtn(node){
+    while (node && node !== dlg){
+      if (node.tagName === 'BUTTON') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  dlg.addEventListener('click', function(e){
+    var btn = closestBtn(e.target);
+    if (!btn) return;
+    var act = btn.getAttribute('data-lb');
+    if (act === 'close') close();
+    else if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'in') zoomAt(1.25);
+    else if (act === 'out') zoomAt(0.8);
+    else if (act === 'fit') fit();
+    else if (act === 'actual') actual();
+  });
+
+  stage.addEventListener('pointerdown', function(e){
+    if (e.button !== 0) return;
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, x0: target.x, y0: target.y};
+    moved = false;
+    if (stage.setPointerCapture) stage.setPointerCapture(e.pointerId);
+    stage.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    target.x = drag.x0 + dx;
+    target.y = drag.y0 + dy;
+    now2.x = target.x;
+    now2.y = target.y;
+    render();
+  });
+  function endDrag(){ drag = null; stage.classList.remove('is-dragging'); }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('lostpointercapture', endDrag);
+  stage.addEventListener('click', function(e){
+    if (moved){ moved = false; return; }
+    if (!onFigure(e.clientX, e.clientY)) close();
+  });
+  stage.addEventListener('dblclick', function(e){
+    if (!onFigure(e.clientX, e.clientY)) return;
+    if (Math.abs(target.s - fitState().s) < 0.02) actual();
+    else fit();
+  });
+  stage.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? stage.clientHeight : 1);
+    var dy = e.deltaY * unit;
+    if (e.shiftKey){
+      target.x -= (e.deltaX * unit) || dy;
+      now2.x = target.x;
+      render();
+      return;
+    }
+    var r = stage.getBoundingClientRect();
+    zoomAt(clamp(Math.exp(-dy * 0.0016), 0.5, 2), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
+
+  dlg.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){ e.preventDefault(); close(); return; }
+    if (e.key === '+' || e.key === '='){ e.preventDefault(); zoomAt(1.25); return; }
+    if (e.key === '-' || e.key === '_'){ e.preventDefault(); zoomAt(0.8); return; }
+    if (e.key === '0'){ e.preventDefault(); actual(); return; }
+    if (e.key === 'ArrowRight'){ e.preventDefault(); step(1); return; }
+    if (e.key === 'ArrowLeft'){ e.preventDefault(); step(-1); }
+  });
+
+  dlg.addEventListener('close', cleanup);
+
+  window.addEventListener('resize', function(){
+    if (dlg.open && naturalH) fit(true);
+  });
+})();
+</script>
+<script>
+/* 代码块增强：<pre data-lang> 自动包成 .code-win（macOS 窗口外壳）→ 离线词法着色（文本零增删）→ 复制三级降级 → 横向滚动可访问性。
+   pre.term 永不参与；手写的静态 .code-win 不会被二次包装。 */
+(function(){
+  var PUNCT = '{}()[];,.:=+-*/%<>!&|?~^';
+  var JS_KEY = {
+    const:1,let:1,var:1,function:1,class:1,extends:1,new:1,this:1,return:1,if:1,else:1,
+    for:1,while:1,do:1,switch:1,case:1,default:1,break:1,continue:1,try:1,catch:1,finally:1,
+    throw:1,typeof:1,instanceof:1,in:1,of:1,delete:1,void:1,async:1,await:1,yield:1,super:1,
+    import:1,export:1,from:1,true:1,false:1,null:1,undefined:1,static:1
+  };
+  var TS_TYPES = {string:1,number:1,boolean:1,void:1,any:1,unknown:1,object:1,null:1,never:1,symbol:1};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var CONN = '\u251c\u2514\u2502\u2500';
+  var DOT = '\u00b7';
+
+  function push(parts, cls, str){
+    if (!str) return;
+    var last = parts.length ? parts[parts.length - 1] : null;
+    if (last && last[0] === cls) last[1] += str;
+    else parts.push([cls, str]);
+  }
+
+  function tokJS(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var j = i + 2;
+        while (j < n && text.charAt(j) !== '\n') j++;
+        push(parts, 'tok-c', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var j2 = i + 2;
+        while (j2 < n && !(text.charAt(j2) === '*' && text.charAt(j2 + 1) === '/')) j2++;
+        j2 = Math.min(n, j2 + 2);
+        push(parts, 'tok-c', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, j3 = i + 1;
+        while (j3 < n){
+          var d = text.charAt(j3);
+          if (d === '\\'){ j3 += 2; continue; }
+          if (d === q){ j3++; break; }
+          j3++;
+        }
+        j3 = Math.min(j3, n);
+        push(parts, 'tok-s', text.slice(i, j3));
+        i = j3; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var j4 = i + 1;
+        while (j4 < n && /[0-9A-Fa-fxX._]/.test(text.charAt(j4))) j4++;
+        push(parts, 'tok-n', text.slice(i, j4));
+        i = j4; continue;
+      }
+      if (/[A-Za-z_$]/.test(c)){
+        var j5 = i + 1;
+        while (j5 < n && /[A-Za-z0-9_$]/.test(text.charAt(j5))) j5++;
+        var word = text.slice(i, j5);
+        var after = text.charAt(j5);
+        var cls = null;
+        if (JS_KEY[word]) cls = 'tok-k';
+        else if (after === '(') cls = 'tok-f';
+        else if (after === ':') cls = 'tok-k';
+        else if (/^[A-Z]/.test(word)) cls = 'tok-t';
+        push(parts, cls, word);
+        i = j5; continue;
+      }
+      if (PUNCT.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokJSON(text){
+    var parts = [], i = 0, n = text.length;
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '"'){
+        var j = i + 1;
+        while (j < n){
+          var d = text.charAt(j);
+          if (d === '\\'){ j += 2; continue; }
+          if (d === '"'){ j++; break; }
+          j++;
+        }
+        j = Math.min(j, n);
+        var k = j;
+        while (k < n && /\s/.test(text.charAt(k))) k++;
+        push(parts, text.charAt(k) === ':' ? 'tok-k' : 'tok-s', text.slice(i, j));
+        i = j; continue;
+      }
+      if (c === '-' || (c >= '0' && c <= '9')){
+        var j2 = i + 1;
+        while (j2 < n && /[0-9.eE+\-]/.test(text.charAt(j2))) j2++;
+        push(parts, 'tok-n', text.slice(i, j2));
+        i = j2; continue;
+      }
+      if (/[A-Za-z]/.test(c)){
+        var j3 = i + 1;
+        while (j3 < n && /[A-Za-z]/.test(text.charAt(j3))) j3++;
+        var w = text.slice(i, j3);
+        push(parts, (w === 'true' || w === 'false' || w === 'null') ? 'tok-n' : null, w);
+        i = j3; continue;
+      }
+      if ('{}[]:,'.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  /* JSDoc 注释体：@tag 归 tok-t，其余整段 tok-c；只切不改，字符一个不少 */
+  function pushDoc(parts, body){
+    var k = 0;
+    while (k < body.length){
+      var at = body.indexOf('@', k);
+      if (at === -1){ push(parts, 'tok-c', body.slice(k)); return; }
+      if (at > k) push(parts, 'tok-c', body.slice(k, at));
+      var j = at + 1;
+      while (j < body.length && /[A-Za-z]/.test(body.charAt(j))) j++;
+      if (j === at + 1){ push(parts, 'tok-c', '@'); k = j; continue; }   /* 裸 @ 不算标签 */
+      push(parts, 'tok-t', body.slice(at, j));
+      k = j;
+    }
+  }
+
+  /* TS 以 JS 词法为底（关键字 / 函数 / 字符串 / 数字 / 标点齐全），
+     额外把类型词（string/number/…）算关键字、首字母大写算类型、JSDoc 的 @tag 算 tok-t。 */
+  function tokTS(text){
+    var parts = [], i = 0, n = text.length;
+    var P = '{}[]()|?:=><,;+-*/%!&~^.';
+    while (i < n){
+      var c = text.charAt(i);
+      if (c === '/' && text.charAt(i + 1) === '/'){
+        var jl = i + 2;
+        while (jl < n && text.charAt(jl) !== '\n') jl++;
+        push(parts, 'tok-c', text.slice(i, jl));
+        i = jl; continue;
+      }
+      if (c === '/' && text.charAt(i + 1) === '*'){
+        var doc = text.charAt(i + 2) === '*' ? 2 : 1;
+        var end = text.indexOf('*/', i + doc);
+        var bodyEnd = end === -1 ? n : end;
+        var close = end === -1 ? n : end + 2;
+        push(parts, 'tok-c', text.slice(i, i + doc));
+        if (doc === 2) pushDoc(parts, text.slice(i + doc, bodyEnd));
+        else push(parts, 'tok-c', text.slice(i + doc, bodyEnd));
+        if (close > bodyEnd) push(parts, 'tok-c', text.slice(bodyEnd, close));
+        i = close; continue;
+      }
+      if (c === '"' || c === "'" || c === '`'){
+        var q = c, jq = i + 1;
+        while (jq < n){
+          var dq = text.charAt(jq);
+          if (dq === '\\'){ jq += 2; continue; }
+          if (dq === q){ jq++; break; }
+          jq++;
+        }
+        jq = Math.min(jq, n);
+        push(parts, 'tok-s', text.slice(i, jq));
+        i = jq; continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var jn = i + 1;
+        while (jn < n && /[0-9A-Fa-fxX._]/.test(text.charAt(jn))) jn++;
+        push(parts, 'tok-n', text.slice(i, jn));
+        i = jn; continue;
+      }
+      if (P.indexOf(c) !== -1){ push(parts, 'tok-o', c); i++; continue; }
+      if (/[A-Za-z_$]/.test(c)){
+        var jw = i + 1;
+        while (jw < n && /[A-Za-z0-9_$]/.test(text.charAt(jw))) jw++;
+        var w = text.slice(i, jw);
+        var cls = (TS_TYPES[w] || JS_KEY[w]) ? 'tok-k'
+          : (text.charAt(jw) === '(' ? 'tok-f' : (/^[A-Z]/.test(w) ? 'tok-t' : null));
+        push(parts, cls, w);
+        i = jw; continue;
+      }
+      push(parts, null, c);
+      i++;
+    }
+    return parts;
+  }
+
+  function tokTree(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var i = 0, n = line.length;
+      while (i < n && line.charAt(i) === ' '){ i++; }
+      if (i) push(parts, null, line.slice(0, i));
+      while (i < n && CONN.indexOf(line.charAt(i)) !== -1){
+        var j = i;
+        while (j < n && CONN.indexOf(line.charAt(j)) !== -1) j++;
+        push(parts, 'tok-o', line.slice(i, j));
+        i = j;
+        var s = i;
+        while (i < n && line.charAt(i) === ' ') i++;
+        if (i > s) push(parts, null, line.slice(s, i));
+      }
+      if (i < n){
+        var w = i;
+        while (w < n && line.charAt(w) !== ' ' && line.charAt(w) !== '\t') w++;
+        var word = line.slice(i, w);
+        push(parts, word.charAt(word.length - 1) === '/' ? 'tok-k' : null, word);
+        i = w;
+      }
+      var rest = line.slice(i);
+      if (rest){
+        var m = rest.search(CJK);
+        var head = m === -1 ? rest : rest.slice(0, m);
+        var k = 0;
+        while (k < head.length){
+          var idx = head.indexOf(DOT, k);
+          if (idx === -1){ push(parts, null, head.slice(k)); break; }
+          push(parts, null, head.slice(k, idx));
+          push(parts, 'tok-o', DOT);
+          k = idx + 1;
+        }
+        if (m !== -1) push(parts, 'tok-c', rest.slice(m));
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  function tokBash(text){
+    var parts = [];
+    var lines = text.split('\n');
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var t = line.replace(/^\s+/, '');
+      if (!t){
+        push(parts, null, line);
+      } else if (t.charAt(0) === '#'){
+        push(parts, 'tok-c', line);
+      } else if (/^\s*"/.test(line)){
+        var sub = tokJSON(line);
+        for (var z = 0; z < sub.length; z++) push(parts, sub[z][0], sub[z][1]);
+      } else {
+        var lead = /^\s*/.exec(line)[0];
+        var i = lead.length;
+        var n = line.length;
+        if (lead) push(parts, null, lead);
+        var j = i;
+        while (j < n && line.charAt(j) !== ' ') j++;
+        push(parts, 'tok-f', line.slice(i, j));
+        i = j;
+        while (i < n){
+          var sp = /^\s+/.exec(line.slice(i));
+          if (sp){ push(parts, null, sp[0]); i += sp[0].length; continue; }
+          var k = i;
+          while (k < n && line.charAt(k) !== ' ') k++;
+          var tok = line.slice(i, k);
+          push(parts, /^--?[A-Za-z]/.test(tok) ? 'tok-n' : null, tok);
+          i = k;
+        }
+      }
+      if (li < lines.length - 1) push(parts, null, '\n');
+    }
+    return parts;
+  }
+
+  var TOKENIZERS = {javascript: tokJS, typescript: tokTS, json: tokJSON, tree: tokTree, bash: tokBash};
+
+  /* 语言白名单：别名归一到五类；未识别 / plain / text 一律 text（不写 span，但照常给 mac 栏与复制） */
+  var LANG_ALIAS = {
+    tree: 'tree',
+    typescript: 'typescript', ts: 'typescript', tsx: 'typescript',
+    javascript: 'javascript', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    json: 'json',
+    bash: 'bash', sh: 'bash', shell: 'bash', zsh: 'bash'
+  };
+
+  function normLang(raw){
+    var key = String(raw === null || raw === undefined ? '' : raw)
+      .toLowerCase().replace(/^\s+|\s+$/g, '');
+    return LANG_ALIAS[key] || 'text';
+  }
+
+  function mk(tag, cls){
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  /* 把 <pre data-lang="…"><code>…</code></pre> 包成 .code-win。
+     跳过：pre.term、已在 .code-win 内、没有 <code> 的 pre。 */
+  function wrapPre(pre){
+    if (!pre || pre.classList.contains('term')) return null;
+    if (pre.closest && pre.closest('.code-win')) return null;
+    if (!pre.querySelector('code')) return null;
+    var parent = pre.parentNode;
+    if (!parent) return null;
+
+    var lang = normLang(pre.getAttribute('data-lang'));
+    pre.setAttribute('data-lang', lang);
+
+    var win = mk('div', 'code-win');
+    win.setAttribute('data-lang', lang);
+
+    var bar = mk('div', 'cw-bar');
+    var dots = mk('span', 'cw-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.appendChild(mk('i')); dots.appendChild(mk('i')); dots.appendChild(mk('i'));
+    var langEl = mk('span', 'cw-lang');
+    langEl.textContent = lang;
+    var btn = mk('button', 'cw-copy');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('aria-label', '复制代码（' + lang + '）');
+    btn.hidden = true;   /* 无 JS 或高亮失败时保持隐藏 */
+    var label = mk('span');
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = '复制';
+    btn.appendChild(label);
+    var status = mk('span', 'cw-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    bar.appendChild(dots);
+    bar.appendChild(langEl);
+    bar.appendChild(btn);
+    bar.appendChild(status);
+    win.appendChild(bar);
+
+    /* 先插壳占位、再把 pre 搬进去：全程不显式摘除节点，位置不丢 */
+    parent.insertBefore(win, pre);
+    win.appendChild(pre);
+    return win;
+  }
+
+  function buildFrag(parts){
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < parts.length; i++){
+      var cls = parts[i][0], txt = parts[i][1];
+      if (cls){
+        var sp = document.createElement('span');
+        sp.className = cls;
+        sp.appendChild(document.createTextNode(txt));
+        frag.appendChild(sp);
+      } else {
+        frag.appendChild(document.createTextNode(txt));
+      }
+    }
+    return frag;
+  }
+
+  /* 着色：先算 parts → join 必须等于原文 → 再替换 → 替换后复查 textContent。
+     任何一步不成立都回滚，并让复制按钮保持 hidden（调用方拿不到 true 就不 initCopy）。 */
+  function ensureHighlight(win, code){
+    var lang = normLang(win.getAttribute('data-lang'));
+    var fn = TOKENIZERS[lang];
+    if (!fn) return true;                 /* text / 未识别：不写 span，照常显示 mac 栏与复制 */
+    var src = code.textContent;
+    if (!src) return true;
+    var parts = null;
+    try { parts = fn(src); } catch (err){ parts = null; }
+    if (!parts || !parts.length) return false;
+    var joined = '';
+    for (var p = 0; p < parts.length; p++) joined += parts[p][1];
+    if (joined !== src) return false;
+    try {
+      var frag = buildFrag(parts);
+      code.textContent = '';
+      code.appendChild(frag);
+    } catch (err2){
+      code.textContent = src;
+      return false;
+    }
+    if (code.textContent !== src){ code.textContent = src; return false; }
+    code.setAttribute('data-hl', '1');
+    return true;
+  }
+
+  function selectCode(code){
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      if (sel){ sel.removeAllRanges(); sel.addRange(range); }
+    } catch (err){}
+  }
+
+  /* 二级降级：隐藏 textarea + execCommand('copy')，用完即删、焦点还原 */
+  function legacyCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0';
+    document.body.appendChild(ta);
+    var ok = false;
+    var active = document.activeElement;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (err){ ok = false; }
+    if (ta.parentNode) ta.parentNode.removeChild(ta);
+    if (active && active.focus){
+      try { active.focus({preventScroll: true}); } catch (err2){ try { active.focus(); } catch (err3){} }
+    }
+    return ok;
+  }
+
+  function initCopy(btn, win, code){
+    var lang = win.getAttribute('data-lang') || 'code';
+    var span = btn.querySelector('span[aria-hidden]');
+    var status = win.querySelector('.cw-status');
+
+    function announce(msg){
+      if (!status) return;
+      status.textContent = '';
+      requestAnimationFrame(function(){ status.textContent = msg; });
+    }
+    function revert(delay){
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){
+        if (span) span.textContent = '复制';
+        delete btn.dataset.state;
+      }, delay);
+    }
+    function success(){
+      clearTimeout(btn._t);
+      btn.dataset.state = 'ok';
+      if (span) span.textContent = '已复制';
+      revert(1400);
+      announce('已复制 ' + lang + ' 代码');
+    }
+    function failure(){
+      selectCode(code);
+      clearTimeout(btn._t);
+      btn.dataset.state = 'err';
+      if (span) span.textContent = '已选中 · 按 Ctrl/⌘+C';
+      revert(2600);
+      announce('复制失败，已选中代码，请按 Ctrl 或 Command 加 C');
+    }
+
+    btn.addEventListener('click', function(){
+      clearTimeout(btn._t);
+      var text = code.textContent;     /* 原文：不 trim、不用 innerText */
+      var settled = false;
+      function done(ok){ if (settled) return; settled = true; if (ok) success(); else failure(); }
+      function fallback(){ if (settled) return; settled = true; if (legacyCopy(text)) success(); else failure(); }
+
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext){
+        /* 2s 超时兜底：某些环境 writeText 既不 resolve 也不 reject */
+        var guard = setTimeout(function(){ clearTimeout(guard); fallback(); }, 2000);
+        try {
+          navigator.clipboard.writeText(text).then(
+            function(){ clearTimeout(guard); done(true); },
+            function(){ clearTimeout(guard); fallback(); }
+          );
+        } catch (err){ clearTimeout(guard); fallback(); }
+      } else {
+        fallback();
+      }
+    });
+
+    btn.removeAttribute('hidden');
+  }
+
+  /* 1) 先包装所有 <pre data-lang>；手写的静态 .code-win 不在选择器内，不会被二次包装 */
+  var pres = [].slice.call(document.querySelectorAll('pre[data-lang]'));
+  for (var pi = 0; pi < pres.length; pi++) wrapPre(pres[pi]);
+
+  /* 2) 统一初始化：新包装的与静态 .code-win 走同一条路径 */
+  var wins = [].slice.call(document.querySelectorAll('.code-win'));
+  for (var wi = 0; wi < wins.length; wi++){
+    (function(win){
+      var code = win.querySelector('pre code');
+      if (!code) return;
+      if (!ensureHighlight(win, code)) return;   /* 回滚过：保持复制按钮 hidden */
+      var btn = win.querySelector('.cw-copy');
+      if (btn) initCopy(btn, win, code);
+    })(wins[wi]);
+  }
+
+  /* 横向滚动可访问性：只有真的能横向滚的 pre 才进 Tab 序 */
+  var overTimer = 0;
+  function syncOverflow(){
+    for (var i = 0; i < wins.length; i++){
+      var win = wins[i];
+      var pre = win.querySelector('pre');
+      if (!pre) continue;
+      var scrollable = pre.scrollWidth > pre.clientWidth + 1;
+      if (scrollable){
+        if (pre.getAttribute('tabindex') !== '0'){
+          pre.setAttribute('tabindex', '0');
+          pre.setAttribute('aria-label', (win.getAttribute('data-lang') || '代码') + ' 代码示例，可横向滚动');
+        }
+      } else if (pre.hasAttribute('tabindex')){
+        pre.removeAttribute('tabindex');
+        pre.removeAttribute('aria-label');
+      }
+    }
+  }
+  function queueSync(){
+    clearTimeout(overTimer);
+    overTimer = setTimeout(syncOverflow, 150);
+  }
+  syncOverflow();
+  if (window.ResizeObserver){
+    try {
+      var ro = new ResizeObserver(queueSync);
+      for (var r = 0; r < wins.length; r++){
+        var preR = wins[r].querySelector('pre');
+        if (preR) ro.observe(preR);
+      }
+    } catch (err4){}
+  }
+  window.addEventListener('resize', queueSync);
+  window.addEventListener('load', function(){ syncOverflow(); });
+})();
+</script>
+</body>
+</html>
