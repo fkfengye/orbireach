@@ -67,7 +67,10 @@ func VerifyClientState(state tls.ConnectionState, roots *x509.CertPool, now time
 		}
 		intermediates.AddCert(cert)
 	}
-	chains, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
+	chains, err := leaf.Verify(x509.VerifyOptions{
+		Roots: roots, Intermediates: intermediates, CurrentTime: now,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
 	if err != nil || len(chains) == 0 {
 		return deny()
 	}
@@ -88,5 +91,9 @@ func VerifyClientState(state tls.ConnectionState, roots *x509.CertPool, now time
 	if !now.Before(until) {
 		return deny()
 	}
-	return ClientIdentity{fingerprint: fp, certificateID: domain.CertificateDigest(leaf.Raw), publicKey: append([]byte(nil), leaf.RawSubjectPublicKeyInfo...), validUntil: until, consumed: &atomic.Bool{}}, nil
+	return ClientIdentity{
+		fingerprint: fp, certificateID: domain.CertificateDigest(leaf.Raw),
+		publicKey:  append([]byte(nil), leaf.RawSubjectPublicKeyInfo...),
+		validUntil: until, consumed: &atomic.Bool{},
+	}, nil
 }

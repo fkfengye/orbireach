@@ -30,3 +30,7 @@ Pinned Maven Central artifacts:
 - 项目专用 NDK r30（30.0.16248370）与四种 Android Rust target 为直接 SDK 构建前置条件；可通过 `-NdkRoot` 指定，生成物不提交 Git。
 - Windows 宿主 JVM 实际 JNI、缺库与错版拒绝、共享契约、四 ABI ELF 检查及签名 APK 通过。Android 30（versionCode 5）APK：`releases/android/universal/dist-v6.12.30.30-dev-rust-jni.apk`，SHA-256 `5a607f13a797630a71be804f48a68e7a9a9dfd79c0790a11914f14f8745cfe5e`。与 28 使用相同调试签名，仍仅 INTERNET 权限。
 - 未安装或运行 Android 30 真机，不增加连接、采集、控制等功能。详见[本轮方案及验收](../../docs/superpowers/plans/archive/2026-12-30-OrbiReach-android-rust-jni-integration.md)。
+
+## G1-05 Android 客户端职责整改
+
+前台 UI、连接/诊断、登记生命周期与私网协议已拆分。宿主 JVM 默认 TLS 及应用内 Conscrypt、Go 回环、JNI 与共享契约均通过；新包 `releases/android/universal/dist-v6.12.31.11-dev-android-quality.apk`（versionCode 6），与 30 同一签名、包名和 INTERNET 权限。未安装或运行真机；[验收记录](../../docs/superpowers/plans/archive/2026-12-31-OrbiReach-android-lifecycle-refactor-implementation.md)。

@@ -115,7 +115,12 @@ func createLab(now time.Time) (*x509.Certificate, *certificateissuer.Issuer, err
 	if e != nil || serial.Sign() == 0 {
 		return nil, nil, domain.ErrInvalid
 	}
-	root := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "OrbiReach disposable enrollment lab (not trusted)"}, NotBefore: now.UTC().Truncate(time.Second).Add(-time.Minute), NotAfter: now.UTC().Truncate(time.Second).Add(10 * time.Minute), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, MaxPathLenZero: true}
+	root := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: "OrbiReach disposable enrollment lab (not trusted)"},
+		NotBefore: now.UTC().Truncate(time.Second).Add(-time.Minute),
+		NotAfter:  now.UTC().Truncate(time.Second).Add(10 * time.Minute),
+		IsCA:      true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, MaxPathLenZero: true,
+	}
 	der, e := x509.CreateCertificate(rand.Reader, root, root, &key.PublicKey, key)
 	if e != nil {
 		return nil, nil, e
@@ -194,7 +199,10 @@ func run(in io.Reader, out io.Writer, clock func() time.Time) error {
 	if e != nil || revoked || found != rec {
 		return domain.ErrUnauthorized
 	}
-	return encoder.Encode(resultMessage{Type: "issued", Mode: "local-lab", Certificate: der, CertificateID: rec.CertificateID, IdentityFingerprint: rec.IdentityID, RequestDigest: p.RequestDigest})
+	return encoder.Encode(resultMessage{
+		Type: "issued", Mode: "local-lab", Certificate: der, CertificateID: rec.CertificateID,
+		IdentityFingerprint: rec.IdentityID, RequestDigest: p.RequestDigest,
+	})
 }
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--status-diagnostic" {

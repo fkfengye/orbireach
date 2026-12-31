@@ -58,7 +58,8 @@ func loadServiceRoot(der []byte, now time.Time) (*x509.CertPool, error) {
 	}
 	root, e := x509.ParseCertificate(der)
 	if e != nil || !bytes.Equal(root.Raw, der) || !root.IsCA || !root.BasicConstraintsValid || root.KeyUsage&x509.KeyUsageCertSign == 0 ||
-		now.Before(root.NotBefore) || !now.Before(root.NotAfter) || len(root.UnhandledCriticalExtensions) > 0 || !bytes.Equal(root.RawIssuer, root.RawSubject) || root.CheckSignatureFrom(root) != nil {
+		now.Before(root.NotBefore) || !now.Before(root.NotAfter) || len(root.UnhandledCriticalExtensions) > 0 ||
+		!bytes.Equal(root.RawIssuer, root.RawSubject) || root.CheckSignatureFrom(root) != nil {
 		return nil, domain.ErrInvalid
 	}
 	pool := x509.NewCertPool()
@@ -86,7 +87,8 @@ func serverAuthOnly(leaf *x509.Certificate) bool {
 func VerifyServiceTrust(ctx context.Context, p ServiceTrustProfile) ServiceTrustResult {
 	result := ServiceTrustResult{Status: "invalid-profile", Route: p.Route, Port: p.Port, ServiceName: p.ServiceName}
 	addr, e := netip.ParseAddr(p.Route)
-	if ctx == nil || e != nil || addr.Zone() != "" || (!addr.IsLoopback() && !addr.IsPrivate()) || p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
+	if ctx == nil || e != nil || addr.Zone() != "" || (!addr.IsLoopback() && !addr.IsPrivate()) ||
+		p.Port < 1 || p.Port > 65535 || !validReferenceIdentity(p.ServiceName) {
 		return result
 	}
 	roots, e := loadServiceRoot(p.RootDER, time.Now())
@@ -119,7 +121,8 @@ func VerifyServiceTrust(ctx context.Context, p ServiceTrustProfile) ServiceTrust
 		return result
 	}
 	state := secure.ConnectionState()
-	if !state.HandshakeComplete || state.DidResume || len(state.VerifiedChains) == 0 || len(state.PeerCertificates) == 0 || !serverAuthOnly(state.PeerCertificates[0]) {
+	if !state.HandshakeComplete || state.DidResume || len(state.VerifiedChains) == 0 ||
+		len(state.PeerCertificates) == 0 || !serverAuthOnly(state.PeerCertificates[0]) {
 		result.Status = "identity-rejected"
 		return result
 	}

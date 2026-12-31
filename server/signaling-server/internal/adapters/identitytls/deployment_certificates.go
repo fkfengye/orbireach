@@ -28,7 +28,8 @@ func ValidateDeploymentCertificates(name string, serviceRoot, clientRoot []byte,
 		return nil, fmt.Errorf("service and client roots must have different keys")
 	}
 	leaf, e := x509.ParseCertificate(server.Certificate[0])
-	if e != nil || leaf.IsCA || leaf.KeyUsage != x509.KeyUsageDigitalSignature || len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth || len(leaf.UnknownExtKeyUsage) != 0 {
+	if e != nil || leaf.IsCA || leaf.KeyUsage != x509.KeyUsageDigitalSignature ||
+		len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth || len(leaf.UnknownExtKeyUsage) != 0 {
 		return nil, fmt.Errorf("server certificate must be serverAuth only")
 	}
 	if _, e = leaf.Verify(x509.VerifyOptions{Roots: sp, DNSName: name, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); e != nil {

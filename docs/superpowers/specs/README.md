@@ -36,3 +36,9 @@
 - [G1-02 / R5-E1 Windows 媒体适配职责拆分](2026-12-31-OrbiReach-media-adapter-refactor-design.md)
 
 - [G1-03 / R5-E2 Windows 诊断与服务信任职责拆分](2026-12-31-OrbiReach-diagnostic-trust-refactor-design.md)
+
+- [G1-04 / R6-A Go 服务端职责治理](2026-12-31-OrbiReach-go-service-refactor-design.md)
+
+- [G1-05 / R6-B Android 生命周期职责拆分](2026-12-31-OrbiReach-android-lifecycle-refactor-design.md)
+
+- [G1-06 / R6-C 统一质量门禁设计](2026-12-31-OrbiReach-quality-gate-design.md)

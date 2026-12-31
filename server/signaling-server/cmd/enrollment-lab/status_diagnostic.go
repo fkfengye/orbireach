@@ -75,7 +75,11 @@ func createStatusServer(now time.Time) (tls.Certificate, []byte, error) {
 	if e != nil || serial.Sign() == 0 {
 		return deny(domain.ErrInvalid)
 	}
-	ca := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "OrbiReach disposable status service CA"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(3 * time.Minute), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, MaxPathLenZero: true}
+	ca := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: "OrbiReach disposable status service CA"},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(3 * time.Minute),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, MaxPathLenZero: true,
+	}
 	rootDER, e := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
 	if e != nil {
 		return deny(e)
@@ -92,7 +96,12 @@ func createStatusServer(now time.Time) (tls.Certificate, []byte, error) {
 	if e != nil || serial.Sign() == 0 {
 		return deny(domain.ErrInvalid)
 	}
-	leaf := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "orbireach-status.test"}, DNSNames: []string{"orbireach-status.test"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(2 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
+	leaf := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: "orbireach-status.test"},
+		DNSNames: []string{"orbireach-status.test"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(2 * time.Minute),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
 	der, e := x509.CreateCertificate(rand.Reader, leaf, root, &key.PublicKey, caKey)
 	if e != nil {
 		return deny(e)
@@ -166,7 +175,9 @@ func runStatusDiagnostic(in io.Reader, out io.Writer) error {
 		return err
 	}
 	encoder := json.NewEncoder(out)
-	if err = encoder.Encode(statusChallenge{"status-challenge", listener.Addr().(*net.TCPAddr).Port, der, serverRoot, proposal.RequestDigest, req.Fingerprint}); err != nil {
+	if err = encoder.Encode(statusChallenge{
+		"status-challenge", listener.Addr().(*net.TCPAddr).Port, der, serverRoot, proposal.RequestDigest, req.Fingerprint,
+	}); err != nil {
 		return err
 	}
 	conn, err := listener.AcceptTCP()

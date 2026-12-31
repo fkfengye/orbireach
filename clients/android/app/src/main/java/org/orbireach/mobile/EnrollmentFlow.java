@@ -12,12 +12,9 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.util.concurrent.Executor;
@@ -35,8 +32,8 @@ final class EnrollmentFlow {
     private final Consumer<String> status;
     private DeviceCsr pending;
     private AlertDialog dialog;
-    private boolean busy, choosing;
-    private int generation;
+    private final EnrollmentAttempt lifecycle = new EnrollmentAttempt();
+    private final MobileDiagnostics diagnostics = new MobileDiagnostics(event -> android.util.Log.i("OrbiReach.Enrollment", event));
 
     EnrollmentFlow(Activity owner, AndroidIdentity identity, Executor worker, Consumer<String> status) {
         this.owner = owner;
@@ -47,28 +44,32 @@ final class EnrollmentFlow {
     }
 
     String stored() {
-        return preferences.getString(PROFILE, null);
+        try {
+            return preferences.getString(PROFILE, null);
+        } catch (ClassCastException invalid) {
+            report("storage", "invalid_profile", invalid);
+            return null;
+        }
     }
 
-    boolean busy() { return busy; }
+    boolean busy() { return lifecycle.busy(); }
 
     private void finish(String message) {
-        busy = false;
+        lifecycle.finish();
         pending = null;
         status.accept(message);
     }
 
     private void post(int attempt, Runnable action) {
         owner.runOnUiThread(() -> {
-            if (attempt == generation && !owner.isFinishing() && !owner.isDestroyed()) action.run();
+            if (lifecycle.active(attempt) && !owner.isFinishing() && !owner.isDestroyed()) action.run();
         });
     }
 
     void exportRequest() {
-        if (busy) return;
-        busy = true;
+        int attempt = lifecycle.begin();
+        if (attempt < 0) return;
         status.accept("正在准备本机申请…");
-        int attempt = ++generation;
         worker.execute(() -> {
             try {
                 DeviceCsr request = DeviceCsr.prepare(identity.createExplicit());
@@ -76,44 +77,40 @@ final class EnrollmentFlow {
                     pending = request;
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream");
                     intent.putExtra(Intent.EXTRA_TITLE, "OrbiReach-device.csr");
-                    choose(intent, EXPORT);
+                    choose(attempt, intent, EXPORT);
                 });
             } catch (Exception error) {
+                report("identity", "request_failed", error);
                 post(attempt, () -> finish("无法生成设备申请，请检查本机密钥"));
             }
         });
     }
 
     void chooseProfile() {
-        if (busy) return;
-        generation++;
-        busy = true;
+        int attempt = lifecycle.begin();
+        if (attempt < 0) return;
         status.accept("请选择来自自己电脑的公开配置");
-        choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT);
+        choose(attempt, new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT);
     }
 
-    private void choose(Intent intent, int request) {
-        choosing = true;
+    private void choose(int attempt, Intent intent, int request) {
+        if (!lifecycle.choose(attempt, request)) return;
         try {
             owner.startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            choosing = false;
+            report("selector", "unavailable", unavailable);
             finish("无法打开系统文件选择器，请检查文件访问权限");
         }
     }
 
     void receive(int request, int result, Intent data) {
         if (request != EXPORT && request != IMPORT) return;
-        if (!choosing) {
-            finish("选择已失效，请重新操作");
-            return;
-        }
-        choosing = false;
+        if (!lifecycle.acceptResult(request)) return;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) {
             finish("已取消，原配置未变更");
             return;
         }
-        int attempt = generation;
+        int attempt = lifecycle.current();
         Uri uri = data.getData();
         if (request == IMPORT) {
             worker.execute(() -> readProfile(attempt, uri));
@@ -130,6 +127,7 @@ final class EnrollmentFlow {
             if (out == null) throw new IOException("Output unavailable");
             out.write(csr.encoded());
         } catch (IOException | RuntimeException error) {
+            report("request", "write_failed", error);
             post(attempt, () -> finish("申请保存失败，请重新选择保存位置"));
             return;
         }
@@ -148,25 +146,20 @@ final class EnrollmentFlow {
             MobileProfile profile = MobileProfile.parse(raw, identity.read());
             post(attempt, () -> review(attempt, raw, profile));
         } catch (CertificateExpiredException | CertificateNotYetValidException invalidTime) {
+            report("profile", "certificate_time", invalidTime);
             post(attempt, () -> finish("证书尚未生效或已过期，请核对时间及证书"));
         } catch (IOException | SecurityException denied) {
+            report("profile", "read_failed", denied);
             post(attempt, () -> finish("配置读取失败，请检查文件大小及访问权限"));
         } catch (Exception invalid) {
+            report("profile", "invalid", invalid);
             post(attempt, () -> finish("配置或证书与本机不匹配，原配置未变更"));
         }
     }
 
     private String readBounded(Uri uri) throws IOException {
         try (InputStream in = owner.getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("Input unavailable");
-            ByteArrayOutputStream data = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = in.read(buffer)) != -1) {
-                if (data.size() + count > MobileProfile.MAX_BYTES) throw new IOException("Oversize profile");
-                data.write(buffer, 0, count);
-            }
-            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data.toByteArray())).toString();
+            return PublicProfileFile.read(in, MobileProfile.MAX_BYTES);
         }
     }
 
@@ -181,18 +174,24 @@ final class EnrollmentFlow {
                 .setNegativeButton("取消", (d, w) -> finish("已取消，原配置未变更"))
                 .setOnCancelListener(d -> finish("已取消，原配置未变更"))
                 .setPositiveButton("保存", (d, w) -> {
-                    if (checked.isChecked() && attempt == generation) save(attempt, raw);
+                    if (checked.isChecked() && lifecycle.active(attempt)) save(attempt, raw);
                 }).show();
         Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         save.setEnabled(false);
-        checked.setOnCheckedChangeListener((view, value) -> save.setEnabled(value));
+        checked.setOnCheckedChangeListener((view, value) -> save.setEnabled(value && lifecycle.active(attempt)));
     }
 
     private void save(int attempt, String raw) {
         // 只保存刚刚展示且通过检查的内容，确认后不再从外部 URI 重新读取。
         worker.execute(() -> {
-            boolean saved = preferences.edit().putString(PROFILE, raw).commit();
-            post(attempt, () -> finish(saved ? "已保存电脑配置，点击连接即可" : "配置保存失败，请检查存储空间"));
+            try {
+                boolean saved = preferences.edit().putString(PROFILE, raw).commit();
+                if (!saved) report("storage", "commit_failed", null);
+                post(attempt, () -> finish(saved ? "已保存电脑配置，点击连接即可" : "配置保存失败，请检查存储空间"));
+            } catch (RuntimeException invalid) {
+                report("storage", "commit_failed", invalid);
+                post(attempt, () -> finish("配置保存失败，请检查存储空间"));
+            }
         });
     }
 
@@ -218,13 +217,16 @@ final class EnrollmentFlow {
         return scroll;
     }
 
+    private void report(String stage, String reason, Throwable failure) {
+        diagnostics.report("enrollment", stage, reason, System.nanoTime(), failure);
+    }
+
     void onStop() {
         if (dialog != null) dialog.dismiss();
         dialog = null;
-        // 系统选择器会使 Activity 暂停，保留本次待导出的公开申请直至返回。
-        if (!choosing) {
-            generation++;
-            if (busy) finish("操作已结束，请检查配置状态");
+        if (lifecycle.onStop()) {
+            pending = null;
+            status.accept("操作已结束，请检查配置状态");
         }
     }
 }

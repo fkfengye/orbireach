@@ -116,7 +116,8 @@ func validateDeploymentConfig(cfg deploymentConfig, seen map[string]bool) error 
 	addr, addrErr := netip.ParseAddr(host)
 	p, portErr := strconv.Atoi(port)
 	if e != nil || addrErr != nil || addr.Zone() != "" || portErr != nil || p < 0 || p > 65535 || strconv.Itoa(p) != port ||
-		!domain.ValidCertificateDigest(cfg.ServiceRootDigest) || !domain.ValidCertificateDigest(cfg.ClientRootDigest) || cfg.ServiceRootDigest == cfg.ClientRootDigest || cfg.ServiceName == "" {
+		!domain.ValidCertificateDigest(cfg.ServiceRootDigest) || !domain.ValidCertificateDigest(cfg.ClientRootDigest) ||
+		cfg.ServiceRootDigest == cfg.ClientRootDigest || cfg.ServiceName == "" {
 		return domain.ErrInvalid
 	}
 	switch cfg.Version {
@@ -436,9 +437,11 @@ func runIdentityDeployment(ctx context.Context, config, action, certPath, digest
 		fmt.Fprintf(out, "OrbiReach authenticated status and device directory | %s | %s | TLS 1.3\n", l.Addr(), d.cfg.ServiceName)
 		switch d.cfg.Version {
 		case 2:
-			fmt.Fprintf(out, "Foreground private LAN service | allowed sources: %s | Ctrl+C stops all connections. No public listener or preview fallback.\n", d.cfg.AllowedNetwork)
+			fmt.Fprintf(out, "Foreground private LAN service | allowed sources: %s | "+
+				"Ctrl+C stops all connections. No public listener or preview fallback.\n", d.cfg.AllowedNetwork)
 		case 3:
-			fmt.Fprintf(out, "Foreground private LAN service | exact approved sources: %d | Ctrl+C stops all connections. No public listener or preview fallback.\n", len(d.cfg.AllowedPeers))
+			fmt.Fprintf(out, "Foreground private LAN service | exact approved sources: %d | "+
+				"Ctrl+C stops all connections. No public listener or preview fallback.\n", len(d.cfg.AllowedPeers))
 		default:
 			fmt.Fprintln(out, "Foreground loopback service; Ctrl+C stops all connections. No preview fallback.")
 		}

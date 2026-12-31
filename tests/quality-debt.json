@@ -1,0 +1,42 @@
+{
+  "clients/desktop/src/CertificateInspector.cs": {
+    "long_lines": 1,
+    "catch_flags": 1
+  },
+  "clients/desktop/src/ClientSettingsDialog.cs": {
+    "long_lines": 5,
+    "catch_flags": 0
+  },
+  "clients/desktop/src/HubApi.cs": {
+    "long_lines": 2,
+    "catch_flags": 0
+  },
+  "clients/desktop/src/IdentityDialog.cs": {
+    "long_lines": 5,
+    "catch_flags": 0
+  },
+  "clients/desktop/src/LocalHub.cs": {
+    "long_lines": 1,
+    "catch_flags": 2
+  },
+  "clients/desktop/src/LocalIdentityLogin.cs": {
+    "long_lines": 3,
+    "catch_flags": 2
+  },
+  "clients/desktop/src/ManagedDeviceProfile.cs": {
+    "long_lines": 4,
+    "catch_flags": 0
+  },
+  "clients/desktop/src/Model.cs": {
+    "long_lines": 2,
+    "catch_flags": 0
+  },
+  "clients/desktop/src/SelfTest.cs": {
+    "long_lines": 6,
+    "catch_flags": 0
+  },
+  "server/signaling-server/web/app.js": {
+    "long_lines": 7,
+    "catch_flags": 2
+  }
+}

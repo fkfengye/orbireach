@@ -29,7 +29,88 @@ public final class MobileDirectoryProbe {
         lateCallbacksCannotOverwriteReplacement();
         trackedResourceReleasedAfterConnectorFailure();
         wrappedCertificateFailureIsDistinct();
+        runNewBoundaries();
+        enrollmentLifecycle();
+        boundedProfileFile();
         System.out.println("PASS profile, directory, cancellation and diagnostics");
+    }
+
+    private static void sinkFailureDoesNotAbort() throws Exception {
+        Socket raw = new Socket();
+        final String[] failure = {null};
+        DirectorySession attempt = new DirectorySession(Runnable::run, new DirectorySession.Listener() {
+            public void onDirectory(DirectorySnapshot snapshot) { }
+            public void onStopped(String message) { failure[0] = message; }
+        }, event -> { throw new IllegalStateException("private-fixture-sentinel"); });
+        attempt.run(current -> {
+            current.track(raw);
+            throw new IOException("private-fixture-sentinel");
+        });
+        if (!raw.isClosed() || failure[0] == null || failure[0].contains("private-fixture-sentinel")) {
+            throw new AssertionError("throwing diagnostic sink prevents cleanup or terminal UI");
+        }
+    }
+
+    private static void sessionCannotBeReused() throws Exception {
+        Screen ui = new Screen();
+        final int[] attempts = {0};
+        ui.session.run(current -> { attempts[0]++; throw new IOException("fixture"); });
+        ui.session.run(current -> { attempts[0]++; throw new IOException("fixture"); });
+        ui.drain();
+        if (attempts[0] != 1) throw new AssertionError("ended attempt reopened transport");
+    }
+
+    private static void runNewBoundaries() throws Exception {
+        int failures = 0;
+        try { sinkFailureDoesNotAbort(); System.out.println("PASS diagnostic sink failure"); }
+        catch (Exception | AssertionError failure) {
+            failures++; System.out.println("FAIL diagnostic sink failure boundary: " + failure.getClass().getSimpleName());
+        }
+        try { sessionCannotBeReused(); System.out.println("PASS one-shot directory lifecycle"); }
+        catch (Exception | AssertionError failure) {
+            failures++; System.out.println("FAIL one-shot directory lifecycle: " + failure.getClass().getSimpleName());
+        }
+        if (failures != 0) throw new AssertionError("new lifecycle failures: " + failures);
+    }
+
+    private static void enrollmentLifecycle() {
+        EnrollmentAttempt state = new EnrollmentAttempt();
+        int first = state.begin();
+        if (!state.active(first) || state.begin() != -1 || !state.choose(first, 1)) {
+            throw new AssertionError("single active export");
+        }
+        if (state.acceptResult(2) || state.onStop() || !state.active(first)) {
+            throw new AssertionError("wrong picker response must not invalidate pending export");
+        }
+        if (!state.acceptResult(1) || state.acceptResult(1) || !state.onStop() || state.active(first)) {
+            throw new AssertionError("matching selector once; background invalidates completed selection");
+        }
+        int replacement = state.begin();
+        if (replacement == first || state.choose(first, 2) || !state.choose(replacement, 2)) {
+            throw new AssertionError("stale attempt cannot start replacement selector");
+        }
+        if (!state.acceptResult(2) || !state.active(replacement)) throw new AssertionError("active profile review");
+        state.finish();
+        if (state.active(replacement) || state.busy() || state.acceptResult(2)) {
+            throw new AssertionError("finished review cannot be repeated or saved");
+        }
+        System.out.println("PASS exact enrollment selector and generation lifecycle");
+    }
+
+    private static void boundedProfileFile() throws Exception {
+        byte[] exact = new byte[MobileProfile.MAX_BYTES];
+        java.util.Arrays.fill(exact, (byte)'a');
+        if (PublicProfileFile.read(new java.io.ByteArrayInputStream(exact), MobileProfile.MAX_BYTES).length()
+                != MobileProfile.MAX_BYTES) throw new AssertionError("exact byte bound");
+        for (byte[] data : new byte[][]{new byte[MobileProfile.MAX_BYTES + 1], {(byte)0xff}}) {
+            try {
+                PublicProfileFile.read(new java.io.ByteArrayInputStream(data), MobileProfile.MAX_BYTES);
+                throw new AssertionError("oversize or invalid UTF8 accepted");
+            } catch (IOException expected) {
+                // 拒绝不完整或越界公开数据。
+            }
+        }
+        System.out.println("PASS bounded and strict UTF-8 profile read");
     }
 
     private static void rejectSelfConsistentGarbage() throws Exception {

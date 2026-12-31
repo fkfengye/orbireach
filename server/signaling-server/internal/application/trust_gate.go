@@ -65,7 +65,8 @@ func (s *Service) bindVerifiedIdentity(token, identityID string, certificateUnti
 
 func (s *Service) bound(d *record) bool {
 	return s.trust != nil && s.trust.registry != nil && d != nil &&
-		!s.trust.clockUnsafe && d.identityID != "" && d.lease.valid(s.now()) && s.trust.registry.HasIdentity(d.identityID) && s.certificateAdmitted(d.lease.certificateID, d.identityID)
+		!s.trust.clockUnsafe && d.identityID != "" && d.lease.valid(s.now()) &&
+		s.trust.registry.HasIdentity(d.identityID) && s.certificateAdmitted(d.lease.certificateID, d.identityID)
 }
 
 func (s *Service) certificateAdmitted(certificateID, identityID string) bool {

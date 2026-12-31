@@ -10,7 +10,7 @@ An open-source initiative for cross-platform, consent-based remote access and de
 
 - Windows 原生客户端、Go 权威身份与配对/逐次观看授权，已有回环及合成媒体回归。
 - Android 原生候选客户端已完成安装和 TLS 兼容层；真机 Wi-Fi 配对与手机观看尚未验收。
-- Rust-first Monorepo 已建立共享核心与平台端口；Windows 29（C ABI）与 Android 30（JNI）已接入同一 Rust 设备码规则；四语言共享契约验收通过，Windows 2026-12-31 构建 02 已接入共享会话数值预算与状态转换纯规则；平台授权与资源管理保留。Android 30 已完成四 ABI 签名 APK 构建，尚未在手机上运行。
+- Rust-first Monorepo 已建立共享核心与平台端口；Windows 29（C ABI）与 Android 30（JNI）已接入同一 Rust 设备码规则；四语言共享契约验收通过，Windows 2026-12-31 构建 02 已接入共享会话数值预算与状态转换纯规则；平台授权与资源管理保留。Android 30 已接入 JNI；2026-12-31 最新 Android 11 构建完成职责整改、四 ABI 签名 APK 验证，尚未在手机上运行。
 - 功能冻结期间不增加远程输入、无人值守、公网穿透、TURN 或其他平台能力。
 
 ## Build on Windows x64
@@ -28,6 +28,8 @@ Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-featur
 For an explicit local portable development ZIP (not a published release), run `powershell -NoProfile -File .\clients\desktop\package-windows.ps1`. The ZIP and its SHA-256 sidecar go under `releases/windows/x64/`.
 
 See [desktop documentation](clients/desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.
+
+统一质量门禁（Windows 核心）：`powershell -NoProfile -File scripts/test-quality-gate.ps1`。完整宿主回归传入 JavaHome、AndroidJsonJar、ConscryptJar；Linux Rust 核心覆盖率使用匹配 llvm-tools-preview 后运行 `python3 tests/rust_core_coverage.py`。详见 [G1-06 质量门禁与验收](docs/superpowers/plans/archive/2026-12-31-OrbiReach-quality-gate-implementation.md)。
 
 研发文档：[技术方案](docs/superpowers/specs/README.md) · [实时实施计划](docs/superpowers/plans/current-plan.md) · [历史验收记录](docs/superpowers/plans/archive/README.md)
 

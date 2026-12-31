@@ -123,7 +123,8 @@ func openStatusSigner(name string) (result *Signer, err error) {
 	blobType, _ := syscall.UTF16PtrFromString("ECCPUBLICBLOB")
 	var blob [72]byte
 	var size uint32
-	r, _, _ = exportKey.Call(key, 0, uintptr(unsafe.Pointer(blobType)), 0, uintptr(unsafe.Pointer(&blob[0])), uintptr(len(blob)), uintptr(unsafe.Pointer(&size)), silentFlag)
+	r, _, _ = exportKey.Call(key, 0, uintptr(unsafe.Pointer(blobType)), 0,
+		uintptr(unsafe.Pointer(&blob[0])), uintptr(len(blob)), uintptr(unsafe.Pointer(&size)), silentFlag)
 	if e := statusError("public key export", r); e != nil {
 		return nil, e
 	}
@@ -151,7 +152,8 @@ func (s *Signer) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) ([]byt
 	s.used = true
 	var raw [64]byte
 	var size uint32
-	r, _, _ := signHash.Call(s.key, 0, uintptr(unsafe.Pointer(&digest[0])), uintptr(len(digest)), uintptr(unsafe.Pointer(&raw[0])), uintptr(len(raw)), uintptr(unsafe.Pointer(&size)), silentFlag)
+	r, _, _ := signHash.Call(s.key, 0, uintptr(unsafe.Pointer(&digest[0])), uintptr(len(digest)),
+		uintptr(unsafe.Pointer(&raw[0])), uintptr(len(raw)), uintptr(unsafe.Pointer(&size)), silentFlag)
 	if e := statusError("sign", r); e != nil {
 		return nil, e
 	}

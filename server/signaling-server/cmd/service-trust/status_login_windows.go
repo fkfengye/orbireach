@@ -60,7 +60,10 @@ func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 				return
 			}
 			var cmd ports.DirectoryCommand
-			if e := decodeStrictLimit(bytes.NewReader(scan.Bytes()), &cmd, map[string]bool{"op": true, "peerId": true, "fingerprint": true, "proposalId": true, "sessionId": true, "signalKind": true, "sdp": true}, 131072); e != nil || !cmd.Valid() {
+			if e := decodeStrictLimit(bytes.NewReader(scan.Bytes()), &cmd, map[string]bool{
+				"op": true, "peerId": true, "fingerprint": true, "proposalId": true,
+				"sessionId": true, "signalKind": true, "sdp": true,
+			}, 131072); e != nil || !cmd.Valid() {
 				return
 			}
 			select {
@@ -79,9 +82,10 @@ func runLogin(in io.Reader, out io.Writer, test, directory bool) error {
 		return windowscng.OpenLocalIdentityStatusSigner()
 	}
 	if !directory {
-		return identitytls.MaintainLoopbackStatus(ctx, request.ServiceTrustProfile, request.Certificate, open, func(receipt identitytls.AuthenticatedStatusReceipt) error {
-			return json.NewEncoder(out).Encode(receipt)
-		})
+		return identitytls.MaintainLoopbackStatus(ctx, request.ServiceTrustProfile, request.Certificate, open,
+			func(receipt identitytls.AuthenticatedStatusReceipt) error {
+				return json.NewEncoder(out).Encode(receipt)
+			})
 	}
 	maintain := identitytls.MaintainPrivateDirectory
 	if test {

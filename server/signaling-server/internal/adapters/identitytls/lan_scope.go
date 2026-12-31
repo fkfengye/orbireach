@@ -18,7 +18,9 @@ type LANScope struct {
 func NewLANScope(local, network string) (LANScope, error) {
 	addr, e := netip.ParseAddr(local)
 	prefix, pe := netip.ParsePrefix(network)
-	if e != nil || pe != nil || !addr.Is4() || !addr.IsPrivate() || !prefix.Addr().Is4() || !prefix.Addr().IsPrivate() || prefix.Bits() < 16 || prefix != prefix.Masked() || !prefix.Contains(addr) {
+	if e != nil || pe != nil || !addr.Is4() || !addr.IsPrivate() ||
+		!prefix.Addr().Is4() || !prefix.Addr().IsPrivate() || prefix.Bits() < 16 ||
+		prefix != prefix.Masked() || !prefix.Contains(addr) {
 		return LANScope{}, domain.ErrInvalid
 	}
 	return LANScope{local: addr, network: prefix}, nil

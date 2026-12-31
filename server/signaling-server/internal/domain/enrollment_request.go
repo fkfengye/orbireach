@@ -22,7 +22,8 @@ func ParseEnrollmentRequest(der []byte) (EnrollmentRequest, error) {
 	// The client requests no subject identity or certificate privileges.
 	// A future issuer sets its own approved subject, validity, usages and SANs.
 	if csr.Subject.CommonName != "OrbiReach Device Enrollment" || len(csr.Subject.Names) != 1 ||
-		len(csr.Attributes) != 0 || len(csr.Extensions) != 0 || len(csr.DNSNames) != 0 || len(csr.EmailAddresses) != 0 || len(csr.IPAddresses) != 0 || len(csr.URIs) != 0 {
+		len(csr.Attributes) != 0 || len(csr.Extensions) != 0 || len(csr.DNSNames) != 0 ||
+		len(csr.EmailAddresses) != 0 || len(csr.IPAddresses) != 0 || len(csr.URIs) != 0 {
 		return EnrollmentRequest{}, ErrInvalid
 	}
 	fingerprint, err := P256PublicFingerprint(csr.RawSubjectPublicKeyInfo)

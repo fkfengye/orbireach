@@ -43,3 +43,9 @@
 - [G1-02 / R5-E1 Windows 媒体适配职责重构验收](2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)
 
 - [G1-03 / R5-E2 Windows 诊断与服务信任验收](2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)
+
+- [G1-04 / R6-A Go 服务端职责整改验收](2026-12-31-OrbiReach-go-service-refactor-implementation.md)
+
+- [G1-05 / R6-B Android 生命周期验收](2026-12-31-OrbiReach-android-lifecycle-refactor-implementation.md)
+
+- [G1-06 / R6-C 统一质量门禁与重构验收](2026-12-31-OrbiReach-quality-gate-implementation.md)

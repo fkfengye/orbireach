@@ -1,0 +1,38 @@
+name: Quality gate
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-core:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/signaling-server/go.mod
+          cache-dependency-path: server/signaling-server/go.mod
+      - name: Rust stable and lint tools
+        shell: pwsh
+        run: |
+          rustup default stable
+          rustup component add rustfmt clippy
+      - name: Source, Go coverage, Rust and Windows contracts
+        shell: pwsh
+        run: ./scripts/test-quality-gate.ps1
+
+  rust-production-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust stable with matching LLVM coverage tools
+        run: |
+          rustup default stable
+          rustup component add llvm-tools-preview
+      - name: Production protocol and session line coverage
+        run: python3 tests/rust_core_coverage.py

@@ -109,6 +109,35 @@ func TestAuthenticatedStatusClientTrustBeforeCredential(t *testing.T) {
 			}
 		})
 	}
+	// A provider may report an error after partially acquiring a handle.
+	// The connection must reject, retire the returned handle once and not sign.
+	t.Run("partial signer open failure", func(t *testing.T) {
+		l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		l.SetDeadline(time.Now().Add(5 * time.Second))
+		done := make(chan error, 1)
+		go func() {
+			c, err := l.AcceptTCP()
+			if err == nil {
+				err = identitytls.ServeLoopbackStatus(context.Background(), c, server, ca.roots, svc, 5*time.Second)
+			}
+			done <- err
+		}()
+		opens, signs, closed := 0, 0, 0
+		profile := identitytls.ServiceTrustProfile{Route: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port, ServiceName: "orbireach.test", RootDER: ca.cert.Raw}
+		receipt, err := identitytls.AuthenticateLoopbackStatus(context.Background(), profile, der,
+			func() (identitytls.StatusSigner, error) {
+				opens++
+				return &statusTestSigner{key, &signs, &closed}, ErrUnauthorized
+			})
+		<-done
+		if err == nil || receipt.Protocol != "" || opens != 1 || signs != 0 || closed != 1 {
+			t.Fatalf("partial signer must close once without signing: open=%d sign=%d close=%d", opens, signs, closed)
+		}
+	})
 	// Reject malformed route or expired cert before opening credential.
 	if _, e = identitytls.AuthenticateLoopbackStatus(context.Background(), identitytls.ServiceTrustProfile{Route: "192.168.1.2", Port: 443, ServiceName: "orbireach.test", RootDER: ca.cert.Raw}, der, func() (identitytls.StatusSigner, error) { t.Fatal("opened on nonloopback"); return nil, nil }); e == nil {
 		t.Fatal("nonloopback accepted")
