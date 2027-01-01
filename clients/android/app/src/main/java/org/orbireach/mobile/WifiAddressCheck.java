@@ -2,6 +2,7 @@ package org.orbireach.mobile;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.Collections;
@@ -20,13 +21,16 @@ final class WifiAddressCheck {
         while (interfaces.hasMoreElements()) {
             NetworkInterface network = interfaces.nextElement();
             if (!isWifi(network.getName()) || !network.isUp()) continue;
-            Enumeration<InetAddress> entries = network.getInetAddresses();
-            while (entries.hasMoreElements()) {
-                String address = candidate(network.getName(), true, entries.nextElement());
-                if (address != null) addresses.add(address);
+            for (InterfaceAddress entry : network.getInterfaceAddresses()) {
+                String address = candidate(network.getName(), true, entry.getAddress());
+                if (address != null) addresses.add(withPrefix(address, entry.getNetworkPrefixLength()));
             }
         }
         return String.join(", ", addresses);
+    }
+
+    static String withPrefix(String address, int prefix) {
+        return prefix >= 0 && prefix <= 32 ? address + "/" + prefix : address + "（网段未知）";
     }
 
     private static boolean isWifi(String name) {

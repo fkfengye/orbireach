@@ -20,7 +20,7 @@ final class DirectorySession {
         void onStopped(String message);
     }
 
-    enum Stage { IDENTITY, PROFILE, PROVIDER, CONNECT, DIRECTORY }
+    enum Stage { IDENTITY, PROFILE, PROVIDER, CONNECT, TCP, TLS, LOGIN, DIRECTORY }
 
     private final Executor ui;
     private final Listener listener;

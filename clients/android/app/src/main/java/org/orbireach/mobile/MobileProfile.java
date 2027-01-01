@@ -13,10 +13,12 @@ final class MobileProfile {
     static final int MAX_BYTES = 32768;
     final PrivateDirectoryClient.Profile transport;
     final String rootDigest;
+    final long validUntilMillis;
 
-    private MobileProfile(PrivateDirectoryClient.Profile transport, String rootDigest) {
+    private MobileProfile(PrivateDirectoryClient.Profile transport, String rootDigest, long validUntilMillis) {
         this.transport = transport;
         this.rootDigest = rootDigest;
+        this.validUntilMillis = validUntilMillis;
     }
 
     static MobileProfile parse(String json, KeyPair local) throws JSONException, GeneralSecurityException {
@@ -38,8 +40,7 @@ final class MobileProfile {
         PrivateDirectoryClient.Profile transport = new PrivateDirectoryClient.Profile(
                 text(profile, "route"), profile.getInt("port"), text(profile, "serviceName"),
                 root, leaf, text(profile, "fingerprint"));
-        transport.validateFor(local);
-        return new MobileProfile(transport, rootDigest);
+        return new MobileProfile(transport, rootDigest, transport.validUntilFor(local));
     }
 
     private static String text(JSONObject profile, String key) throws JSONException {

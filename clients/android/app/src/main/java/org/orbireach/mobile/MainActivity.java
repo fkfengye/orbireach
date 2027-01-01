@@ -21,6 +21,9 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
     private DirectorySnapshot directory;
     private EnrollmentFlow enrollment;
     private MainScreen screen;
+    private String lastConnection = "尚未尝试";
+    private long connectStarted;
+    private Instant lastConnectionAt;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -46,28 +49,11 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
     }
 
     private void deviceCheck() {
-        String tls;
-        try {
-            tls = AndroidTlsProvider.select() == null ? "系统提供支持" : "应用兼容层提供支持";
-        } catch (Exception | LinkageError unavailable) {
-            diagnostics.report("device_check", "PROVIDER", "tls_unavailable", System.nanoTime(), unavailable);
-            tls = "待适配";
-        }
-        String note = "Android API  " + android.os.Build.VERSION.SDK_INT
-                + "\nABI  " + android.text.TextUtils.join(", ", android.os.Build.SUPPORTED_ABIS)
-                + "\nTLS 1.3  " + tls + "\nWi-Fi IPv4  " + checkedWifiAddress()
-                + "\n本机检测结果不代表已连接电脑。";
-        screen.showDeviceCheck(note);
-    }
-
-    private String checkedWifiAddress() {
-        try {
-            String address = WifiAddressCheck.read();
-            return address.isEmpty() ? "未检测到私有 IPv4" : address;
-        } catch (java.net.SocketException | SecurityException unavailable) {
-            diagnostics.report("device_check", "NETWORK", "wifi_address_unavailable", System.nanoTime(), unavailable);
-            return "无法读取";
-        }
+        DeviceCheckReport report = new DeviceCheckReport(this, identity, diagnostics);
+        String current = session == null ? "未连接" : directory == null ? "正在连接" : "目录已连接";
+        String details = lastConnection + "\n当前 " + current;
+        if (lastConnectionAt != null) details += "\n尝试 UTC " + lastConnectionAt;
+        screen.showDeviceCheck(report.build(enrollment.stored(), details));
     }
 
     private void showEnrollmentStatus(String message) {
@@ -90,6 +76,9 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
         String raw = enrollment.stored();
         if (raw == null || session != null || enrollment.busy()) return;
         screen.status("正在连接…");
+        lastConnection = "正在连接";
+        connectStarted = System.nanoTime();
+        lastConnectionAt = Instant.now();
         DirectorySession current = new DirectorySession(this::runOnUiThread, this,
                 event -> Log.i("OrbiReach.Directory", event));
         session = current;
@@ -99,6 +88,7 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
     }
 
     @Override public void onDirectory(DirectorySnapshot snapshot) {
+        if (directory == null) lastConnection = "已收到设备目录 · " + elapsedConnect() + "ms";
         directory = snapshot;
         screen.showDirectory(snapshot, this::selectPeer, this::canReview, this::review);
     }
@@ -137,7 +127,14 @@ public final class MainActivity extends Activity implements DirectorySession.Lis
         if (session == null || !session.offer(command)) screen.status("暂不能操作，请稍后重试");
     }
 
-    @Override public void onStopped(String message) { stop(message); }
+    @Override public void onStopped(String message) {
+        lastConnection = message + " · " + elapsedConnect() + "ms";
+        stop(message);
+    }
+
+    private long elapsedConnect() {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - connectStarted);
+    }
 
     private void stop(String note) {
         if (session != null) session.stop();

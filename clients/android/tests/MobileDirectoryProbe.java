@@ -26,6 +26,7 @@ public final class MobileDirectoryProbe {
         cancelDuringConnect();
         stopBeforeCallback();
         traceIsRedacted();
+        connectionTimeoutPhasesAreDistinct();
         lateCallbacksCannotOverwriteReplacement();
         trackedResourceReleasedAfterConnectorFailure();
         wrappedCertificateFailureIsDistinct();
@@ -145,6 +146,14 @@ public final class MobileDirectoryProbe {
         if (!profile.rootDigest.equals(data.getString("rootDigest")) || profile.transport.port != port) {
             throw new AssertionError("wrong service identity for confirmation");
         }
+        java.security.cert.CertificateFactory factory = java.security.cert.CertificateFactory.getInstance("X.509");
+        java.security.cert.X509Certificate serviceRoot = (java.security.cert.X509Certificate)
+                factory.generateCertificate(new java.io.ByteArrayInputStream(root));
+        java.security.cert.X509Certificate clientLeaf = (java.security.cert.X509Certificate)
+                factory.generateCertificate(new java.io.ByteArrayInputStream(leaf));
+        long until = Math.min(serviceRoot.getNotAfter().getTime(), clientLeaf.getNotAfter().getTime());
+        if (profile.validUntilMillis != until) throw new AssertionError("Diagnostic expiry mismatch");
+        System.out.println("PASS verified profile minimum validity timestamp");
         JSONObject expired = new JSONObject(data.toString())
                 .put("rootDER", Base64.getEncoder().encodeToString(expiredRoot))
                 .put("rootDigest", DeviceCsr.fingerprint(expiredRoot));
@@ -336,6 +345,28 @@ public final class MobileDirectoryProbe {
                     && "certificate".equals(event.getString("reason"))) return;
         }
         throw new AssertionError("wrapped certificate error lost classification");
+    }
+
+    private static void connectionTimeoutPhasesAreDistinct() throws Exception {
+        DirectorySession.Stage[] stages = {DirectorySession.Stage.TCP, DirectorySession.Stage.TLS,
+                DirectorySession.Stage.LOGIN, DirectorySession.Stage.DIRECTORY};
+        DirectoryFailure[] failures = {DirectoryFailure.TCP_TIMEOUT, DirectoryFailure.TLS_TIMEOUT,
+                DirectoryFailure.LOGIN_TIMEOUT, DirectoryFailure.DIRECTORY_TIMEOUT};
+        for (int index = 0; index < stages.length; index++) {
+            final DirectorySession.Stage stage = stages[index];
+            if (DirectoryFailure.classify(stage, new SocketTimeoutException()) != failures[index]) {
+                throw new AssertionError("Incorrect timeout phase " + stage);
+            }
+            Screen ui = new Screen();
+            ui.session.run(attempt -> {
+                attempt.stage(stage);
+                throw new SocketTimeoutException("private fixture");
+            });
+            ui.drain();
+            if (ui.error == null || !ui.error.contains(failures[index].message)
+                    || ui.error.contains("private fixture")) throw new AssertionError("User phase message");
+        }
+        System.out.println("PASS four distinct connection timeout phases");
     }
 
     private static void traceIsRedacted() throws Exception {

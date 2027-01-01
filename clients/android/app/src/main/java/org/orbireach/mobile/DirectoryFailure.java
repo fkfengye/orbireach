@@ -13,6 +13,10 @@ import javax.net.ssl.SSLException;
 /** 分类仅依据异常类型与固定阶段，不读取异常内容。 */
 enum DirectoryFailure {
     TIMEOUT("连接超时，请检查网络后重试"),
+    TCP_TIMEOUT("连接超时，未能到达电脑服务"),
+    TLS_TIMEOUT("已到达电脑，安全连接等待超时"),
+    LOGIN_TIMEOUT("已建立安全连接，设备登录等待超时"),
+    DIRECTORY_TIMEOUT("设备连接已建立，目录响应超时"),
     ROUTE("无法连接电脑，请确认电脑服务已启动且网络可达"),
     IDENTITY("无法使用本机设备密钥，请检查设备身份"),
     CERTIFICATE("证书尚未生效或已过期，请核对时间及证书"),
@@ -27,7 +31,7 @@ enum DirectoryFailure {
     DirectoryFailure(String message) { this.message = message; }
 
     static DirectoryFailure classify(DirectorySession.Stage stage, Throwable error) {
-        if (contains(error, SocketTimeoutException.class)) return TIMEOUT;
+        if (contains(error, SocketTimeoutException.class)) return timeoutAt(stage);
         if (contains(error, CertificateExpiredException.class)
                 || contains(error, CertificateNotYetValidException.class)) return CERTIFICATE;
         if (stage == DirectorySession.Stage.IDENTITY) return IDENTITY;
@@ -37,6 +41,16 @@ enum DirectoryFailure {
         if (contains(error, SSLException.class) || contains(error, java.security.GeneralSecurityException.class)) return TLS;
         if (contains(error, ProtocolException.class) || contains(error, CharacterCodingException.class)) return PROTOCOL;
         return contains(error, IOException.class) ? DISCONNECTED : INTERNAL;
+    }
+
+    private static DirectoryFailure timeoutAt(DirectorySession.Stage stage) {
+        switch (stage) {
+            case TCP: return TCP_TIMEOUT;
+            case TLS: return TLS_TIMEOUT;
+            case LOGIN: return LOGIN_TIMEOUT;
+            case DIRECTORY: return DIRECTORY_TIMEOUT;
+            default: return TIMEOUT;
+        }
     }
 
     private static boolean contains(Throwable error, Class<? extends Throwable> type) {

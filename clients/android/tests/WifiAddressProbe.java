@@ -21,6 +21,11 @@ public final class WifiAddressProbe {
         check("wlan0", true, new byte[]{(byte)169, (byte)254, 4, 5}, null);
         check("wlan0", true, new byte[]{8, 8, 8, 8}, null);
         check("wlan0", true, new byte[16], null);
-        System.out.println("PASS 11 local Wi-Fi IPv4 classification checks");
+        if (!"10.0.1.12/23".equals(WifiAddressCheck.withPrefix("10.0.1.12", 23))
+                || !"192.168.1.1/32".equals(WifiAddressCheck.withPrefix("192.168.1.1", 32))
+                || WifiAddressCheck.withPrefix("10.0.1.12", -1).contains("/-1")) {
+            throw new AssertionError("IPv4 prefix display");
+        }
+        System.out.println("PASS 11 local Wi-Fi IPv4 classification and 3 prefix checks");
     }
 }

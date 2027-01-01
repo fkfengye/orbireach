@@ -9,6 +9,7 @@ import javax.net.ssl.*;
 
 /** 仅用于明确配置的前台私网目录。系统信任和 TLS 降级均不可作为回退。 */
 public final class PrivateDirectoryClient implements DirectoryTransport {
+    public enum Phase { TCP, TLS, LOGIN }
     public static final class Profile {
         public final String route, serviceName, fingerprint;
         public final int port;
@@ -26,6 +27,11 @@ public final class PrivateDirectoryClient implements DirectoryTransport {
         // 导入前与连接时复用同一组校验，长时间保存的证书可能已到期。
         public void validateFor(KeyPair identity) throws GeneralSecurityException {
             checkedCertificates(identity);
+        }
+
+        public long validUntilFor(KeyPair identity) throws GeneralSecurityException {
+            X509Certificate[] certificates = checkedCertificates(identity);
+            return Math.min(certificates[0].getNotAfter().getTime(), certificates[1].getNotAfter().getTime());
         }
 
         private X509Certificate[] checkedCertificates(KeyPair identity) throws GeneralSecurityException {
@@ -74,16 +80,25 @@ public final class PrivateDirectoryClient implements DirectoryTransport {
 
     public static PrivateDirectoryClient connect(Profile profile, KeyPair identity, Provider provider,
                                                  java.util.function.Consumer<Socket> track) throws Exception {
+        return connect(profile, identity, provider, track, phase -> {});
+    }
+
+    public static PrivateDirectoryClient connect(Profile profile, KeyPair identity, Provider provider,
+                                                 java.util.function.Consumer<Socket> track,
+                                                 java.util.function.Consumer<Phase> stage) throws Exception {
         SSLContext tls = tlsContext(profile, identity, provider);
         Socket raw = new Socket();
         SSLSocket secure = null;
         try {
             track.accept(raw);
             InetAddress address = InetAddress.getByAddress(PrivateProfileValidator.parseIPv4(profile.route));
+            stage.accept(Phase.TCP);
             raw.connect(new InetSocketAddress(address, profile.port), 5000);
+            stage.accept(Phase.TLS);
             raw.setSoTimeout(4000);
             secure = (SSLSocket) tls.getSocketFactory().createSocket(raw, profile.serviceName, profile.port, true);
             verifyServer(secure);
+            stage.accept(Phase.LOGIN);
             PrivateDirectoryClient client = new PrivateDirectoryClient(secure, profile.fingerprint);
             client.wire.status(0x43, 0x4f);
             return client;

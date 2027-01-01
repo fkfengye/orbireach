@@ -74,7 +74,11 @@ $source=$source.Replace('<manifest xmlns:android="http://schemas.android.com/apk
 $base=Join-Path $stage 'base.apk'
 # 某些 Windows 版 aapt2 对含中文的绝对路径会误报文件不存在。
 $resourceJar=Resolve-Path -LiteralPath $androidJar -Relative
-& $aapt link -I $resourceJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 35 -o $base
+$resourceDir=Resolve-Path -LiteralPath (Join-Path $android 'app/src/main/res') -Relative
+$compiledResources=Join-Path $stage 'compiled-resources.zip'
+& $aapt compile --dir $resourceDir -o $compiledResources
+if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $compiledResources)){throw 'APK resource compilation failed'}
+& $aapt link -I $resourceJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 35 -o $base $compiledResources
 if($LASTEXITCODE -ne 0){throw 'APK resource link failed'}
 $env:ORBIREACH_APK_BASE=$base
 $env:ORBIREACH_APK_DEX=$dex
@@ -115,8 +119,10 @@ $signed=Join-Path $stage 'signed.apk'
 if($LASTEXITCODE -ne 0){throw 'APK signing failed'}
 & $signer verify --verbose $signed
 if($LASTEXITCODE -ne 0){throw 'APK signature verification failed'}
-& $aapt dump badging $signed
+$badging=& $aapt dump badging $signed
 if($LASTEXITCODE -ne 0){throw 'APK manifest verification failed'}
+$badging | Write-Output
+if(!($badging | Select-String '^application-icon-[0-9]+:')){throw 'Missing launcher icon in packaged APK'}
 $env:ORBIREACH_SIGNED_APK=$signed
 @'
 import hashlib,os,pathlib,zipfile
@@ -124,6 +130,11 @@ abis=('arm64-v8a','armeabi-v7a','x86','x86_64')
 root=pathlib.Path(os.environ['ORBIREACH_RUST_JNI_DIR'])
 with zipfile.ZipFile(os.environ['ORBIREACH_SIGNED_APK']) as apk:
  names=apk.namelist()
+ if not any(n.startswith('res/mipmap-anydpi') and n.endswith('/ic_launcher.xml') for n in names):
+  raise RuntimeError('Missing adaptive launcher icon')
+ for resource in ('orbireach_icon_background.png','orbireach_icon_foreground.png'):
+  if not any(n.startswith('res/drawable-nodpi') and n.endswith('/'+resource) for n in names):
+   raise RuntimeError('Missing adaptive icon layer: '+resource)
  expected={'lib/'+abi+'/'+lib for abi in abis for lib in ('liborbireach_ffi.so','libconscrypt_jni.so')}
  actual=[n for n in names if n.startswith('lib/') and n.endswith('.so')]
  if set(actual)!=expected or len(actual)!=len(expected) or apk.testzip() is not None: raise RuntimeError('APK native ABI set mismatch')

@@ -112,7 +112,13 @@ public final class MobileTransportProbe {
         denied(new PrivateDirectoryClient.Profile(route, port, "orbireach.test", other, cert, fp), key, provider);
         System.out.println("PASS wrong service root denied");
         PrivateDirectoryClient.Profile valid = new PrivateDirectoryClient.Profile(route, port, "orbireach.test", root, cert, fp);
-        try (PrivateDirectoryClient client = PrivateDirectoryClient.connect(valid, key, provider)) {
+        java.util.List<PrivateDirectoryClient.Phase> phases = new java.util.ArrayList<>();
+        try (PrivateDirectoryClient client = PrivateDirectoryClient.connect(valid, key, provider, socket -> {}, phases::add)) {
+            if (!phases.equals(java.util.Arrays.asList(PrivateDirectoryClient.Phase.TCP,
+                    PrivateDirectoryClient.Phase.TLS, PrivateDirectoryClient.Phase.LOGIN))) {
+                throw new AssertionError("Expected connection phase order");
+            }
+            System.out.println("PASS real TLS connection phase sequence");
             for (int i = 0; i < 2; i++) {
                 reportReceipt(client.list(), "list", fp, false);
                 Thread.sleep(500);

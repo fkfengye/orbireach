@@ -16,6 +16,10 @@ javac @compilerOptions -d $out clients/android/app/src/main/java/org/orbireach/m
 if($LASTEXITCODE -ne 0){throw 'Wi-Fi address diagnostic compile failed'}
 java -cp $out org.orbireach.mobile.WifiAddressProbe
 if($LASTEXITCODE -ne 0){throw 'Wi-Fi address diagnostic test failed'}
+javac @compilerOptions -d $out clients/android/app/src/main/java/org/orbireach/mobile/MobileVisualPalette.java clients/android/tests/MobileVisualPaletteProbe.java
+if($LASTEXITCODE -ne 0){throw 'Mobile visual palette compile failed'}
+java -cp $out org.orbireach.mobile.MobileVisualPaletteProbe
+if($LASTEXITCODE -ne 0){throw 'Mobile visual palette test failed'}
 javac @compilerOptions -d $out $files clients/android/tests/MobileTransportProbe.java clients/android/tests/SharedCoreJniProbe.java clients/android/tests/DirectoryWireProbe.java
 if($LASTEXITCODE -ne 0){throw 'Portable mobile Java compile failed'}
 java -cp $out org.orbireach.mobile.core.DirectoryWireProbe

@@ -25,6 +25,16 @@ final class AndroidDirectoryConnector implements DirectorySession.Connector {
         attempt.stage(DirectorySession.Stage.PROVIDER);
         Provider provider = AndroidTlsProvider.select();
         attempt.stage(DirectorySession.Stage.CONNECT);
-        return PrivateDirectoryClient.connect(profile.transport, key, provider, attempt::track);
+        return PrivateDirectoryClient.connect(profile.transport, key, provider, attempt::track,
+                phase -> attempt.stage(stageOf(phase)));
+    }
+
+    private static DirectorySession.Stage stageOf(PrivateDirectoryClient.Phase phase) {
+        switch (phase) {
+            case TCP: return DirectorySession.Stage.TCP;
+            case TLS: return DirectorySession.Stage.TLS;
+            case LOGIN: return DirectorySession.Stage.LOGIN;
+            default: throw new IllegalArgumentException("Unknown connection phase");
+        }
     }
 }
