@@ -1,10 +1,49 @@
 # OrbiReach 实时实施计划
 
-**更新日期：2026-12-31（北京时间）**
+**更新于 2027-01-01（北京时间）** · 整体 10/36 项已验收，G0 为 3/3，G1 为 6/6，G2 为 1/6。按完成项计数，不代表剩余工时比例。
 
-- 源码基线：`488e8b2`（已合入 GitHub main）
-- 当前工作分支：`feature/art_base_20261231_v1`（G1-04~06 已提交推送 `48c6583`，main 仍为 `488e8b2`；G2 本地真机验收及离线预检记录未提交）
-- 当前目标：Rust-first 分层工程的等价重构与代码质量整改，功能暂缓。
+## 接手指南
+
+在本机打开仓库根目录，使用 `feature/art_base_20261231_v1`。先运行 `git status -sb` 和 `git log -3 --oneline` 核对工作区。交接时本地代码提交为 `d5d0390`，其后的文档提交包含本页。上次推送的开发分支提交为 `cdeae1c`，本机 main 为 `488e8b2`。本次只提交到本地，其他机器单独拉取远端分支会缺少这批改动。
+
+**当前任务为 G2-02 / R7-B1，验证荣耀 V9 与 Windows 的原生设备目录连接。** [按时间查阅真机记录](2026-12-31-OrbiReach-lan-acceptance-preflight.md)。最后一次实机证据来自 2026-12-31，接手时需重新核对环境。
+
+- 已验证手机与 PC 曾经在指定网络上通过一次受限 HTTP 测试。手机已导入临时公开配置。服务开放期间点击连接仍有超时，Hub 未记录该设备的认证请求。已有证据不足以确定超时发生在哪个阶段。
+- 三轮临时服务均已结束，旧配置已过期。最后一份手机报告显示没有 Wi-Fi 私有 IPv4，最近连接为“尚未尝试”。这份报告来自覆盖安装后，不能还原之前的超时。
+- 真机已看到第 15 版诊断页。第 16 版在本地完成打包，尚无真机安装证据。保留手机原有应用数据，旧设备身份是否保留仍需核对。
+
+### 下一步怎么做
+
+1. 先让手机回到约定的同一授权 Wi-Fi，查看“设备检测”中的版本、默认网络、Wi-Fi IPv4 和前缀、配置状态与 UTC 时间。用当前两端信息做离线预检，参见 `scripts/lan_preflight.py`。不沿用旧地址，不把原始报告、证书、私钥或真实地址写入仓库。
+2. 只有在明确授权本轮真实设备登记与限时服务后，才重新核对设备身份和有效配置并在限定范围内重试。过期材料不能复用。不要自动修改防火墙、网络类别或系统信任。没有真机条件时可以先跑下方宿主测试。
+3. 在同一个有效监听窗口里点击连接，保留该次尝试的时间、阶段和耗时，对照 Hub 同一时间段的日志。TCP 超时先查目标和可达性，TLS 超时查服务名、证书和时间，登录超时查设备准入，目录超时查首个回执。测试结束核对服务退出、监听关闭、锁释放。
+4. 仅当两个原生客户端实际显示正确的在线和断开状态、故障提示可辨认时，再更新 G2-02 验收。之后进入 G2-03，验证独立配对确认、拒绝和过期。真实画面、远程输入和公网访问仍未开放。
+
+**另一条待评审工作是无文件首登。** 普通用户无需管理证书和配置文件的要求已确认。[扫码添加方案](../specs/2026-12-31-OrbiReach-fileless-onboarding-design.md)和[实施计划](2026-12-31-OrbiReach-fileless-onboarding-plan.md)已写好，U1 方案完成，U2 邀请生命周期和接口分工待评审。尚未实现扫码入口，未新增摄像头权限。按约定先确认方案再改业务代码。
+
+### 定位代码和本机产物
+
+| 要查的内容 | 从哪里看 |
+| --- | --- |
+| 手机诊断与超时 | `clients/android/app/src/main/java/org/orbireach/mobile/` 下的 `DeviceCheckReport.java`、`AndroidDirectoryConnector.java`、`DirectoryFailure.java` 和 `core/PrivateDirectoryClient.java` |
+| 服务端准入、连接与诊断 | `server/signaling-server/cmd/remote-hub/` 下的 `identity_issue.go`、`identity_deployment.go`、`identity_diagnostics.go` |
+| Android 候选包 | `releases/android/universal/dist-v6.12.31.16-dev-brand-icon.apk`，versionCode 11，沿用第 15 版诊断。具备 INTERNET 和 ACCESS_NETWORK_STATE 权限 |
+| Windows 候选包 | `releases/windows/x64/dist-v6.12.31.10-dev-go-service-quality.zip`。直接运行 `artifacts/windows/x64/dist-v6.12.31.10-dev-go-service-quality/RemoteLink.exe`。根目录启动器的默认指针仍为 12 月 30 日第 13 版 |
+
+安装包只保留在本机。交接时复核了两个包的 SHA-256 与 ZIP CRC，未重新打包或安装。Android 摘要见下方 12 月 31 日记录，Windows 摘要见 [G1-06 验收](archive/2026-12-31-OrbiReach-quality-gate-implementation.md)。
+
+### 交接时复验
+
+2027-01-01 在 Windows 运行完整宿主质量门禁，退出码 0。147 个生产源文件通过基线检查，10 个历史债务文件仍保留。Go 测试、格式和 vet 通过，domain / application / ports 语句覆盖率分别为 88.27% / 82.77% / 98.28%。Rust 测试、fmt 和 Clippy 通过。四语言目录契约 54 条、会话契约 33 场景 101 步、四阶段超时、Wi-Fi、界面对比度、JNI、默认 TLS 和 Conscrypt 两套 JVM 回环回归均通过。本次未做真机联调或远端 CI 验证。
+
+在仓库根目录用 PowerShell 复跑，使用本机已有 JDK 和已校验测试依赖。确认当前进程未设置 `ORBIREACH_LAN_TEST_IP`，使测试保持在回环环境。
+
+```powershell
+$jdk = "$HOME/Desktop/DevSpace/software/ideaIU-2025.1.win/jbr"
+$json = "$HOME/.m2/repository/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar"
+$provider = '.cache/android-toolchain/conscrypt-2.10.0/conscrypt-openjdk-uber-2.10.0.jar'
+powershell -NoProfile -File scripts/test-quality-gate.ps1 -JavaHome $jdk -AndroidJsonJar $json -ConscryptJar $provider
+```
 
 ## 任务状态与验收
 
@@ -17,14 +56,14 @@
 | R4 | 统一会话状态转换纯业务规则 | 已完成 | 33 场景/101 步迁移前后及真实 DLL 一致；独立 ABI 拒绝旧库。平台身份/时钟/期限存储/资源不迁移。[方案](../specs/2026-12-31-OrbiReach-session-observation-design.md) · [验收](archive/2026-12-31-OrbiReach-session-observation-implementation.md) |
 | R5 | Windows 本阶段代码质量整改 | 已完成 | R5-A 登录窗口（34 项）、R5-B 证书中心（44 项）、R5-C 本地实验进程（52 项）、R5-D 审批窗口（20 项）、R5-E1 媒体适配（42 项）、R5-E2 诊断与服务信任（24 项）已完成；当时全仓 84 超长行/8 标记。[登录验收](archive/2026-12-31-OrbiReach-identity-login-refactor-implementation.md) · [证书验收](archive/2026-12-31-OrbiReach-certificate-center-refactor-implementation.md) · [进程验收](archive/2026-12-31-OrbiReach-local-lab-lifecycle-implementation.md) · [审批验收](archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md) · [媒体验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md) · [诊断验收](archive/2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)。剩余债务仍需清理。 |
 | R6 | Go/Android 其余模块治理 | 已完成（阶段） | R6-A Go 服务端职责整改完成，56 个 Go 生产文件严格门禁、全量 test/vet/gofmt 通过；18 目录响应 + 2 资源红绿回归。全仓 38 超长行/8 标记。[验收](archive/2026-12-31-OrbiReach-go-service-refactor-implementation.md)；R6-B Android 界面、连接、协议和生命周期整改完成，22 Java 源门禁与 11 四 ABI APK 核验通过。[Android 验收](archive/2026-12-31-OrbiReach-android-lifecycle-refactor-implementation.md)。全仓 36 超长行/7 标记；R6-C 门禁与本地 Windows / Linux 实测通过，核心覆盖率达标（Go domain 88.27%、application 82.77%、ports 98.28%；Rust protocol 94.74%、session 97.25%）。[验收](archive/2026-12-31-OrbiReach-quality-gate-implementation.md)。远端 CI 尚未运行，既有债务未清零。 |
-| R7 | 真实 Windows/Honor V9 互联验收 | 进行中 | [G2-01 真机启动自检验收](archive/2026-12-31-OrbiReach-honor-v9-installation-preflight.md)，用户截图证实 API28、ARM64、TLS1.3 应用兼容层通过；实际版本、旧身份保留及真实连接仍待核验。 |
+| R7 | 真实 Windows/Honor V9 互联验收 | 进行中 | [G2-01 启动自检](archive/2026-12-31-OrbiReach-honor-v9-installation-preflight.md)已通过。手机曾通过 HTTP 访问电脑，原生目录连接尚未通过，详见[诊断记录](2026-12-31-OrbiReach-lan-acceptance-preflight.md)。 |
 | R8 | 其他平台、公网穿透、中继及高阶功能 | 冻结 | 当前接口和工程边界不等于完整实现；恢复开发前按优先级评审。 |
 
-## 最近已核验
+## 2026-12-31 架构验收记录
 
 - 源码提交 `488e8b2` 已合入主干。Go 全量/vet、Rust 16 单测 + 2 共享集成、fmt/Clippy、四语言回归与运行时清单通过。
 - R4 增量：Rust 19 单测 + 2 共享集成、fmt/Clippy、Go 全量/vet、Android 四目标检查、宿主 JVM 与原生合成媒体回归通过。R5-A/B/C/D/E1/E2 与 R6-A Go 服务端职责整改完成，最新 Windows ZIP：`releases/windows/x64/dist-v6.12.31.10-dev-go-service-quality.zip`；同名 `artifacts/windows/x64/` 子目录内有可运行 EXE。
-- 最新 Android APK：`releases/android/universal/dist-v6.12.31.11-dev-android-quality.apk`（versionCode 6）。与 30 同一签名、包名和仅 INTERNET 权限；四 ABI、v2/v3 签名和 64 位 ELF/ZIP 16 KB 静态检查通过；未安装、未验证真机运行。
+- G1 验收时的 Android APK：`releases/android/universal/dist-v6.12.31.11-dev-android-quality.apk`（versionCode 6）。与 30 同一签名、包名和仅 INTERNET 权限；四 ABI、v2/v3 签名和 64 位 ELF/ZIP 16 KB 静态检查通过；未安装、未验证真机运行。
 
 - 设备交互说明：新增[跨平台设备交互模式图解（HTML）](../specs/2026-12-31-OrbiReach-跨平台设备交互模式图解.html)，8 张图，区分当前验证与未来目标；不改变研发计划和功能冻结范围。
 
@@ -62,7 +101,7 @@
 | G1-05 / R6-B | 梳理 Android UI、连接、状态与资源生命周期 | 0.5–1 | G1-04 | 宿主契约、4 ABI、签名及原权限清单通过 | 已完成：22 Java 源门禁、11 APK及宿主回归 |
 | G1-06 / R6-C | 统一质量门禁与重构阶段验收 | 0.5–1 | G1-05 | 核心覆盖率、零警告目标、契约与构建证据；明确剩余欠债 | 已完成：核心五项 ≥80%，Windows 门禁与 Linux Rust 覆盖率通过，远端 CI 待运行 |
 | G2-01 / R7-A | 梳理 Honor V9 实际环境和安装验收 | 0.5–1 | G1-06、恢复联调批准 | 新版 APK、兼容 API、保留旧设备身份；真机启动 | 已完成：真机启动自检通过；旧身份保留待 G2-02 核验 |
-| G2-02 / R7-B1 | 明确 LAN 两端可达和在线状态 | 0.5–1 | G2-01 | 授权 LAN 内正确显示在线/离线、连接失败可读 | 进行中：预检通过，等待可控网络与实际联调 |
+| G2-02 / R7-B1 | 明确 LAN 两端可达和在线状态 | 0.5–1 | G2-01 | 授权 LAN 内正确显示在线/离线、连接失败可读 | 进行中，原生连接超时，需复核当前网络和有效配置 |
 | G2-03 / R7-B2 | 真机设备发现、双向配对和拒绝路径 | 1–2 | G2-02 | 真实设备码匹配、双方独立确认、拒绝/过期关闭 | 暂缓 |
 | G2-04 / R7-C1 | 落实观看的平台能力及系统许可技术方案 | 1–2 | G2-03 | 单独评审；明确用户可见的共享范围与停止入口 | 暂缓 |
 | G2-05 / R7-C2 | 经明确同意的 Windows 与手机实际观看验收 | 1–2 | G2-04 | 非敏感测试内容、实际设备画面和方向；平台限制如实记录 | 暂缓 |
@@ -89,7 +128,7 @@
 | G6-04 | 开源合规、用户文档及安全审核 | 1–2 | G6-02、G6-03 | 许可合规、使用说明、风险与限制清单 | 冻结 |
 | G6-05 | 预发布验收及正式发布审查 | 1–2 | G6-04 | 各组证据汇总、发布审核通过，不自动发布 | 冻结 |
 
-### G1 当前执行队列
+### G1 已完成的工作
 
 1. R5-D：已完成审批窗口布局、确认与期限规则分离。详见[技术方案](../specs/2026-12-31-OrbiReach-approval-dialog-refactor-design.md)和[验收](archive/2026-12-31-OrbiReach-approval-dialog-refactor-implementation.md)。
 2. R5-E1：已完成媒体适配、协议和生命周期整改；[方案](../specs/2026-12-31-OrbiReach-media-adapter-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-media-adapter-refactor-implementation.md)。R5-E2：已完成诊断、服务信任与异常边界整改；[方案](../specs/2026-12-31-OrbiReach-diagnostic-trust-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-diagnostic-trust-refactor-implementation.md)。
@@ -97,7 +136,7 @@
 4. R6-B：已完成 Android UI、协议、连接、生命周期，[方案](../specs/2026-12-31-OrbiReach-android-lifecycle-refactor-design.md) · [验收](archive/2026-12-31-OrbiReach-android-lifecycle-refactor-implementation.md)，真机安装不在本组。
 5. R6-C（已完成）：统一质量门禁、核心实测覆盖率、真实宿主回归和既有欠债清单。[方案](../specs/2026-12-31-OrbiReach-quality-gate-design.md) · [验收](archive/2026-12-31-OrbiReach-quality-gate-implementation.md)。
 
-**执行约束：** 当前仍按用户要求冻结功能开发，G1 只做等价重构。G2 及以后是条件性规划，须在 G1 验收后依据用户确认与真实平台/网络权限开展，不提前开通监听、真实控制或公网服务。每个子任务沿用 specs 技术方案、plans 当前排期、archive 验收记录；完成汇报列出已完成、测试、产物、剩余与下一步。
+**执行约束**  G1 等价重构已验收。G2 实机联调按用户确认的设备、网络和时限执行。其他功能按方案评审结果推进。每项任务保留设计、测试、产物和剩余问题的记录。
 
 ## 每轮执行流程
 
@@ -106,10 +145,25 @@
 3. 执行相关单元、契约、静态检查及客户端真实入口回归，不以合成媒体或模拟测试冒充真机。
 4. 更新任务状态、证据、产物、Git 状态、阻塞及下一步；详细历史执行记录归档。提交/推送按用户明确要求执行。
 
-**当前：G2-02 / R7-B1 局域网连接验收。** 36 项中已完成 10 项，G1 6/6，G2 1/6。G2-01 用户截图证实手机自检通过；G2-02 离线预检已准备完成。当前 Windows 仍为 Public 类别网络，等待本人控制或明确授权网络的确认；不启动真实监听。独立 APK 版本和旧身份保留、实际 TLS 握手仍待验证。本地新增记录未提交。
+最新任务和验收条件见页首[接手指南](#接手指南)。
 
-## 客户端产品设计参考
+## 2026-12-31 客户端设计和联调记录
+
+以下为当时的进展快照，提交状态和最新版本以页首交接信息为准。
 
 用户指定 UU 远程作为桌面与移动端交互参考，已查阅官网及官方教程并记录[目标信息架构、视觉系统、操作流程与验收要求](../specs/2026-12-31-OrbiReach-client-ux-reference-design.md)。现阶段不更改功能范围或进度统计；G2 真机联调优先，后续 UI 实施先确认原型。Android 12 仅新增主动设备检测 Wi-Fi IPv4，待用户安装验证；尚未验证两台设备实际连接。G2 1/6，整体 10/36。
 
 - 16:39 客户端原型准备：完成[双端原生客户端交互原型](../specs/2026-12-31-OrbiReach-双端客户端交互原型.html)，5 张可放大界面图、7 个页面概念、状态与验收。采用 single-file-html 模板，严格校验通过，静态盒边界检查通过；本地文件浏览器预览受限制，尚待用户视觉评审。未修改生产代码，G2 仍待真机。
+
+- 16:45 G2 诊断及设计 16 文件已推送至开发分支 cdeae1c；main 未修改。独立 Android 原生视觉基础 [实施记录](2026-12-31-OrbiReach-mobile-visual-baseline.md) 已完成源码与宿主验证，APK 13 候选包，等待真机视觉评审。连接流程与权限未改，增量未提交；整体 10/36，G2 1/6。
+
+- 17:00 G2-02 进展：手机新版设备检测与本机 Wi-Fi 地址确认，限定路径的真实手机到 PC 临时 TCP/HTTP 连通性试验成功且已关闭监听。未修改防火墙。原生 OrbiReach TLS/设备注册/目录仍待验证，G2-02 未完成。
+
+- 17:29 用户反馈首次手动导入不方便；已确认旧测试配置仍有效、服务材料与端点未变，重新交付原公开文件，不自动启动监听，等待确认导入。后续首登 UX 需优先将手动文件流程移至调试入口，设备码或扫码方案单独审核。G2-02 未完成。
+
+- 17:34 用户确认无文件首登为必做产品要求；已新增[技术方案](../specs/2026-12-31-OrbiReach-fileless-onboarding-design.md)与[分组实施计划](2026-12-31-OrbiReach-fileless-onboarding-plan.md)，首期推荐局域网扫码添加，后续设备码与账号目录。方案待详细评审，未变更代码或认证/权限；G2-02 真机登录仍待完成。
+
+- 18:00 G2-02 真实手机同网段、临时 TCP/HTTP 可达已证实，手机已导入批准配置，但实际原生连接活跃窗口仍超时，未收到认证请求；新增 Android 15 一体化设备检测及阶段化故障文案，已构建及宿主回归通过，待真机复制报告，增量未提交。整体 10/36。
+
+- 18:12 Android 15 真机统一设备检测已确认：当前无 Wi-Fi 私有 IPv4、配置过期；三轮限定服务均已关闭、无原生认证结果。G2-02 待恢复授权 Wi-Fi 并复核。
+- 18:12 原创品牌图标 Android 16 已构建（版本码 11），自适应图标、五密度、同签名、四 ABI、CRC、质量门禁与图标安全范围检查通过；保留统一诊断。共用 PNG 和 Windows ICO 候选位于 assets/brand，桌面实际资源尚未切换。SHA256 19446d2bcce2d04a0657432b4747092df5f94dd85a6a6eaf8a0149cdd82df681。代码未提交，整体仍10/36。

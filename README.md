@@ -8,10 +8,11 @@ An open-source initiative for cross-platform, consent-based remote access and de
 
 ## Current status / 当前状态
 
-- Windows 原生客户端、Go 权威身份与配对/逐次观看授权，已有回环及合成媒体回归。
-- Android 原生候选客户端已完成安装和 TLS 兼容层；真机 Wi-Fi 配对与手机观看尚未验收。
-- Rust-first Monorepo 已建立共享核心与平台端口；Windows 29（C ABI）与 Android 30（JNI）已接入同一 Rust 设备码规则；四语言共享契约验收通过，Windows 2026-12-31 构建 02 已接入共享会话数值预算与状态转换纯规则；平台授权与资源管理保留。Android 30 已接入 JNI；2026-12-31 最新 Android 11 构建完成职责整改、四 ABI 签名 APK 验证，尚未在手机上运行。
-- 功能冻结期间不增加远程输入、无人值守、公网穿透、TURN 或其他平台能力。
+**接手开发请先读[实时实施计划与交接指南](docs/superpowers/plans/current-plan.md)。** 当前在 G2-02，验证 Windows 和荣耀 V9 的原生局域网登录。该页记录本地分支、源码提交、已知问题、测试入口和可运行版本。
+
+- Windows 原生客户端、Go 身份与配对服务及逐次观看授权已有回环和合成媒体回归。Rust 已向 Windows、Android 共享设备码规则，并向 Windows 提供会话时限和状态转换规则。
+- Android 真机已验证启动、TLS 兼容层、设备报告和一次 HTTP 可达性。原生目录登录仍待验证，手机配对与真实观看尚未验收。扫码添加设备已形成方案。
+- 现阶段未开放远程输入、无人值守、公网穿透、TURN 或其他平台能力。
 
 ## Build on Windows x64
 
@@ -24,7 +25,7 @@ go -C server/signaling-server vet ./...
 powershell -ExecutionPolicy Bypass -File .\clients\desktop\build-v0.4.0-dev.ps1 -Feature dev-enrolllab2
 ```
 
-Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe` or double-click `打开开发客户端.cmd` (latest successful new build). The root desktop launcher also prefers this new build, falling back to the archived historical v0.3.2 only when no new pointer exists. Keep the complete distribution directory together. Historical `clients/desktop/dist-*` builds are preserved under `artifacts/windows/x64/archive/dist-*`, with legacy source paths supported when not yet archived. See [build output and versioning](docs/superpowers/specs/2026-12-30-OrbiReach-build-layout-and-versioning.md).
+Run the new dated build under `artifacts/windows/x64/dist-vY.MM.DD.NN-dev-feature/RemoteLink.exe` or double-click `打开开发客户端.cmd` (the build selected by the latest-dev pointer). The root desktop launcher also prefers this new build, falling back to the archived historical v0.3.2 only when no new pointer exists. Keep the complete distribution directory together. Historical `clients/desktop/dist-*` builds are preserved under `artifacts/windows/x64/archive/dist-*`, with legacy source paths supported when not yet archived. See [build output and versioning](docs/superpowers/specs/2026-12-30-OrbiReach-build-layout-and-versioning.md).
 For an explicit local portable development ZIP (not a published release), run `powershell -NoProfile -File .\clients\desktop\package-windows.ps1`. The ZIP and its SHA-256 sidecar go under `releases/windows/x64/`.
 
 See [desktop documentation](clients/desktop/README.md) for the consent-based test workflow. Only share a non-sensitive test window and only with a trusted, explicitly authorized device.

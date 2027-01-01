@@ -50,3 +50,5 @@
 - [OrbiReach 客户端交互与视觉设计参考（UU 远程）](2026-12-31-OrbiReach-client-ux-reference-design.md)
 
 - [OrbiReach 双端客户端交互原型（HTML）](2026-12-31-OrbiReach-双端客户端交互原型.html)
+
+- [无文件首登与设备添加设计（必做）](2026-12-31-OrbiReach-fileless-onboarding-design.md)
